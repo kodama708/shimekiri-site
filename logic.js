@@ -16,7 +16,15 @@ function kanjiNum(s) {
 }
 
 // 書いた言葉から、内容・日付・時刻・種類（締切 due／予定 event）を読み取る
+// 「場所は4号館」があれば、場所として分ける
 function parse(raw, now = new Date()) {
+  const r = raw.match(/[、。\s]*場所[はが:：]\s*(.+)$/);
+  if (!r) return { ...parseWhen(raw, now), place: null };
+  let head = raw.slice(0, r.index), place = r[1];
+  if (!head.trim()) { const q = place.match(/^([^、。\s]+)[、。\s]*(.*)$/); place = q ? q[1] : place; head = q ? q[2] : ''; }
+  return { ...parseWhen(head, now), place: place.replace(/(です)?[。、\s]*$/, '') || null };
+}
+function parseWhen(raw, now) {
   const M = '\u0001';
   let s = kanjiNum(raw.normalize('NFKC').trim()), date = null, time = null, end = null;
   const t0 = plus(now, 0), y = t0.getFullYear(), m = t0.getMonth();
@@ -60,7 +68,7 @@ function parse(raw, now = new Date()) {
 
 // 前に合わせた時点（base）と比べて、自分（mine）と相手（theirs）の変えた所だけを合わせる。
 // 同じ項目を両方で変えたときは自分のほう。片方が消し、もう片方が直していたら残す。
-const FIELDS = ['title', 'date', 'time', 'end', 'kind', 'done'];
+const FIELDS = ['title', 'date', 'time', 'end', 'place', 'memo', 'kind', 'done'];
 const same = (a, b) => FIELDS.every(k => (a[k] ?? null) === (b[k] ?? null));
 function merge(base, mine, theirs) {
   const map = l => new Map(l.map(x => [x.id, x])), B = map(base), A = map(mine), T = map(theirs), out = [];

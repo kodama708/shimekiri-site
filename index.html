@@ -88,7 +88,9 @@ form h2,#un h2{font-size:18px;font-weight:900}
 #slip{background:light-dark(#fdeeb9,#4b3f17);border-radius:8px;padding:10px 14px;min-height:74px}#slip b{display:block;font-size:20px;font-weight:900}
 .fix.due .ee{display:none}.fix.event .dd{grid-column:1/-1}.fix{display:grid;grid-template-columns:1fr 1fr;gap:10px}.fix label{font-size:14px;color:var(--soft)}.fix input{display:block;width:100%;height:46px;font-size:16px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:0 10px}
 .seg{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:8px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--paper);font-weight:700}
-.end{display:flex;gap:10px}.end .go{flex:1;height:52px;font-size:18px}.end button{border:1px solid var(--line);padding:0 10px;white-space:nowrap}#key{width:100%;height:50px;font-size:16px;border:1px solid var(--ink);border-radius:8px;padding:0 12px;background:transparent}#km:not(:empty){font-weight:700}
+#more summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}#more summary::-webkit-details-marker{display:none}#more summary::before{content:"＋";margin-right:6px}#more[open] summary::before{content:"－"}#more label{display:block;font-size:14px;color:var(--soft)}#more input,#more textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin-bottom:8px;resize:none}
+.row em{display:block;font-style:normal;font-size:14px;line-height:1.3;color:var(--soft);overflow:hidden;text-overflow:ellipsis;padding-bottom:4px}#next em{display:none}.job .pl{font-weight:700}.job .me{font-size:14px;line-height:1.4;color:var(--soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;padding:0 4px}@media(max-height:720px){.job .me{display:none}}
+#f .end{position:sticky;bottom:0;background:var(--paper);padding-block:6px}.end{display:flex;gap:10px}.end .go{flex:1;height:52px;font-size:18px}.end button{border:1px solid var(--line);padding:0 10px;white-space:nowrap}#key{width:100%;height:50px;font-size:16px;border:1px solid var(--ink);border-radius:8px;padding:0 12px;background:transparent}#km:not(:empty){font-weight:700}
 #toast{position:fixed;z-index:5;left:50%;translate:-50%;bottom:calc(84px + env(safe-area-inset-bottom));background:#1d1b16;color:#fff;border-radius:8px;padding:0 4px 0 16px;display:flex;align-items:center;gap:6px;white-space:nowrap}#toast button{color:#ffd95e;font-weight:900}
 #un{padding:16px 0 18px}#un h2{padding:0 18px 8px}#unl{max-height:50vh;overflow:auto}
 </style>
@@ -99,6 +101,7 @@ form h2,#un h2{font-size:18px;font-weight:900}
  <div id="slip" aria-live="polite"></div>
  <div class="fix due" id="fix"><label class="dd">日付<input id="fd" type="date"></label><label><span id="tl">何時まで（空でOK）</span><input id="ft" type="time"></label><label class="ee">終わり（空でOK）<input id="fe" type="time"></label>
  <div class="seg"><button type="button" id="kd">締切</button><button type="button" id="ke">予定</button></div></div>
+ <details id="more"><summary>場所・メモ</summary><label for="fp">場所</label><input id="fp" autocomplete="off"><label for="fm">メモ</label><textarea id="fm" rows="3"></textarea></details>
  <div class="end"><button type="button" id="del">消す</button><button type="button" id="back">まだにする</button><button type="button" id="no">やめる</button><button class="go" id="save">保存する</button></div>
 </form></dialog>
 <dialog id="und"><div id="un"><h2>日付が決まっていないもの</h2><div id="unl"></div></div></dialog>

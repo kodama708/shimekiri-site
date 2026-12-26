@@ -99,10 +99,10 @@ function queue() {
 function sheet(x) {
   const n = new Date(), w = n.getDay(), c = 'd' + w, none = !items.length;
   return `<div class="sheet"><div class="bar"><i></i><i></i></div><div class="top"><span>${n.getFullYear()}年</span><span>${n.getMonth() + 1}月</span></div><div class="big num ${c}">${n.getDate()}</div><div class="wd ${c}">${W[w]}曜日</div>
-<div class="job">${x ? `<h1>${esc(x.title)}</h1><b>${rest(left(x.date))}</b><span>${md(x.date)}${hm(x) ? ' ' + hm(x) : ''}${x.kind === 'due' ? ' まで' : ''}</span>` : none ? '<h1>まだ何もありません</h1><span>「記録する」から、最初の1つをどうぞ</span>' : '<h1>今やることはありません</h1><span>ゆっくりしてください</span>'}</div>
+<div class="job">${x ? `<h1>${esc(x.title)}</h1><b>${rest(left(x.date))}</b><span>${md(x.date)}${hm(x) ? ' ' + hm(x) : ''}${x.kind === 'due' ? ' まで' : ''}</span>${x.place ? `<span class="pl">場所：${esc(x.place)}</span>` : ''}${x.memo ? `<span class="me">${esc(x.memo)}</span>` : ''}` : none ? '<h1>まだ何もありません</h1><span>「記録する」から、最初の1つをどうぞ</span>' : '<h1>今やることはありません</h1><span>ゆっくりしてください</span>'}</div>
 <div class="act">${x ? '<button data-a="skip">ほかを見る</button><button class="ok" data-a="done">終わった</button>' : ''}</div></div>`;
 }
-const row = x => `<button class="row ${x.done ? 'done' : ''}" data-id="${esc(x.id)}"><time>${x.date ? md(x.date) : '日付なし'}</time><span>${esc(x.title)}</span><small>${x.done ? '済み' : hm(x) || (x.kind === 'due' ? (x.date ? rest(left(x.date)) : '') : '予定')}</small></button>`;
+const row = x => `<button class="row ${x.done ? 'done' : ''}" data-id="${esc(x.id)}"><time>${x.date ? md(x.date) : '日付なし'}</time><span>${esc(x.title)}${x.place ? `<em>${esc(x.place)}</em>` : ''}</span><small>${x.done ? '済み' : hm(x) || (x.kind === 'due' ? (x.date ? rest(left(x.date)) : '') : '予定')}</small></button>`;
 function draw() {
   const q = queue(); skip = q.job.length ? skip % q.job.length : 0; cur = q.job[skip] || null;
   const old = $('pad').querySelector('.sheet:not(.off)'), h0 = sheet(cur);
@@ -135,17 +135,17 @@ function finish(id) {
 /* ---------- 記録する ---------- */
 let ed = null, kind = 'due', touched = {};            // ed＝開いた時点の写し
 const title = () => ed ? $('txt').value.trim() : parse($('txt').value).title;
-const form = () => ({ time: $('ft').value || null, end: kind === 'event' ? $('fe').value || null : null });
+const form = () => ({ time: $('ft').value || null, end: kind === 'event' ? $('fe').value || null : null, place: $('fp').value.trim() || null, memo: $('fm').value.trim() || null });
 function slip() {
   const t = title(), d = $('fd').value, h = hm(form());
-  $('slip').innerHTML = !$('txt').value.trim() ? 'ここに、読み取った日付と内容が出ます' : `<b>${esc(t || '（内容がまだありません）')}</b>${d ? md(d) + (h ? ' ' + h : '') + (kind === 'due' ? ' まで' : '') + '・' + rest(left(d)) : '日付が読み取れません。このまま「日付なし」でも残せます'}`;
+  $('slip').innerHTML = !$('txt').value.trim() ? 'ここに、読み取った日付と内容が出ます' : `<b>${esc(t || '（内容がまだありません）')}</b>${d ? md(d) + (h ? ' ' + h : '') + (kind === 'due' ? ' まで' : '') + '・' + rest(left(d)) + (form().place ? '<br>場所：' + esc(form().place) : '') : '日付が読み取れません。このまま「日付なし」でも残せます'}`;
   $('kd').setAttribute('aria-pressed', kind === 'due'); $('ke').setAttribute('aria-pressed', kind === 'event');
   $('tl').textContent = kind === 'due' ? '何時まで（空でOK）' : '始まり（空でOK）'; $('fix').className = 'fix ' + kind;
 }
-function read() { if (!ed) { const p = parse($('txt').value); if (!touched.d) $('fd').value = p.date || ''; if (!touched.t) { $('ft').value = p.time || ''; $('fe').value = p.end || ''; } if (!touched.k) kind = p.kind; } slip(); }
+function read() { if (!ed) { const p = parse($('txt').value); if (!touched.d) $('fd').value = p.date || ''; if (!touched.t) { $('ft').value = p.time || ''; $('fe').value = p.end || ''; } if (!touched.p) $('fp').value = p.place || ''; if (!touched.k) kind = p.kind; } slip(); }
 function openForm(x, d) {
   ed = x ? { ...x } : null; touched = d ? { d: 1 } : {}; kind = x ? x.kind : 'due';
-  $('txt').value = x ? x.title : ''; $('fd').value = x ? x.date || '' : d || ''; $('ft').value = x && x.time || ''; $('fe').value = x && x.end || '';
+  $('txt').value = x ? x.title : ''; $('fd').value = x ? x.date || '' : d || ''; $('ft').value = x && x.time || ''; $('fe').value = x && x.end || ''; $('fp').value = x && x.place || ''; $('fm').value = x && x.memo || ''; $('more').open = !!(x && (x.place || x.memo));
   $('dt').textContent = x ? '直す' : '記録する'; $('del').hidden = !x; $('back').hidden = !(x && x.done); $('save').textContent = x ? '直して保存' : '保存する'; $('ms').textContent = '';
   slip(); $('und').close(); $('dlg').showModal();
   if (!x && matchMedia('(hover:hover)').matches) $('txt').focus(); else $('dt').focus();
@@ -164,6 +164,7 @@ $('f').onsubmit = e => {
 $('del').onclick = () => { const x = find(ed.id) || ed; items = items.filter(i => i.id !== x.id); $('dlg').close(); changed(); toast('消しました', () => { if (!find(x.id)) items.push(x); changed(); }); };
 $('back').onclick = () => { $('dlg').close(); setDone(ed.id, false); };
 $('txt').oninput = read; $('fd').oninput = () => { touched.d = 1; slip(); }; $('ft').oninput = $('fe').oninput = () => { touched.t = 1; slip(); };
+$('fp').oninput = () => { touched.p = 1; slip(); };
 $('kd').onclick = () => { touched.k = 1; kind = 'due'; slip(); }; $('ke').onclick = () => { touched.k = 1; kind = 'event'; slip(); };
 $('no').onclick = () => $('dlg').close(); $('dlg').onclose = stopMic;
 
