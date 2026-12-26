@@ -1,7 +1,10 @@
 // 電波がなくても開けるようにする。つながるときは、いつも新しい版を使う
-const C = 'shimekiri-4', SHELL = ['./', 'index.html', 'app.js', 'logic.js', 'manifest.json', 'icon-180.png', 'icon-512.png'];
+const C = 'shimekiri-5', SHELL = ['./', 'index.html', 'app.js', 'logic.js', 'manifest.json', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('shimekiri-') && n !== C).map(n => caches.delete(n)))).then(() => self.clients.claim())));
+// 通知が届いたとき・押されたとき
+self.addEventListener('push', e => { let m = {}; try { m = e.data.json(); } catch (x) {} e.waitUntil(self.registration.showNotification(m.title || '日めくり予定帳', { body: m.body || '予定を確かめてください', icon: 'icon-180.png', tag: 'remind' })); });
+self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(l => { const w = l.find(c => c.url.startsWith(self.registration.scope)); return w ? w.focus() : self.clients.openWindow('./'); })); });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url); if (e.request.method !== 'GET') return;
   if (/^fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) {

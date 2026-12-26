@@ -103,12 +103,15 @@ function sheet(x) {
 <div class="act">${x ? '<button data-a="skip">ほかを見る</button><button class="ok" data-a="done">終わった</button>' : ''}</div></div>`;
 }
 const row = x => `<button class="row ${x.done ? 'done' : ''}" data-id="${esc(x.id)}"><time>${x.date ? md(x.date) : '日付なし'}</time><span>${esc(x.title)}${x.place ? `<em>${esc(x.place)}</em>` : ''}</span><small>${x.done ? '済み' : hm(x) || (x.kind === 'due' ? (x.date ? rest(left(x.date)) : '') : '予定')}</small></button>`;
+const dayRow = (d, l) => { const n = left(d); return `<button class="row" ${l.length > 1 ? `data-day="${d}"` : `data-id="${esc(l[0].id)}"`}><time>${md(d)}</time><span>${esc(l[0].title)}${l.length > 1 ? ' など' + l.length + '件' : ''}</span><small class="${n <= 7 ? 'soon' : ''}">${n <= 7 ? 'もうすぐ・' : ''}${rest(n)}</small></button>`; };
 function draw() {
   const q = queue(); skip = q.job.length ? skip % q.job.length : 0; cur = q.job[skip] || null;
   const old = $('pad').querySelector('.sheet:not(.off)'), h0 = sheet(cur);
   if (!old || $('pad').dataset.h !== h0) { if (old) old.remove(); $('pad').insertAdjacentHTML('afterbegin', h0); $('pad').dataset.h = h0; }
   const un = items.filter(x => !x.done && !x.date);
-  $('next').innerHTML = q.live.filter(x => x !== cur).slice(0, 2).map(row).join('') + (un.length ? `<button class="row" data-un><time>日付なし</time><span>${un.length}件あります</span><small>見る</small></button>` : '');
+  const near = [], seen = {};                          // 今日の分は1件ずつ、先の日は1日1行にまとめる
+  for (const x of q.live) if (x !== cur) { if (x.date <= T()) near.push(row(x)); else (seen[x.date] ??= (near.push(x.date), [])).push(x); }
+  $('next').innerHTML = near.slice(0, 2).map(r => seen[r] ? dayRow(r, seen[r]) : r).join('') + (un.length ? `<button class="row" data-un><time>日付なし</time><span>${un.length}件あります</span><small>見る</small></button>` : '');
   $('unl').innerHTML = un.map(row).join('') || '<p>ありません</p>';
   const [y, m] = ym, f = new Date(y, m, 1).getDay(), N = new Date(y, m + 1, 0).getDate();
   $('mon').innerHTML = `${y}年<span class="num">${m + 1}</span>月`;
@@ -190,14 +193,14 @@ $('mic').onclick = () => {
 /* ---------- ボタン ---------- */
 const pick = e => { const b = e.target.closest('[data-id]'), x = b && find(b.dataset.id); if (x) openForm(x); };
 $('pad').onclick = e => { const a = e.target.dataset.a; if (a === 'done' && cur) finish(cur.id); if (a === 'skip') { skip++; draw(); } };
-$('next').onclick = e => { if (e.target.closest('[data-un]')) $('und').showModal(); else pick(e); }; $('list').onclick = $('unl').onclick = pick;
+$('next').onclick = e => { const g = e.target.closest('[data-day]'); if (g) { sel = g.dataset.day; const d = day(sel); ym = [d.getFullYear(), d.getMonth()]; tab = 'c'; draw(); return; } if (e.target.closest('[data-un]')) $('und').showModal(); else pick(e); }; $('list').onclick = $('unl').onclick = pick;
 for (const i of ['und', 'menu']) $(i).onclick = e => { if (e.target === $(i)) $(i).close(); };
 $('grid').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { sel = b.dataset.d; draw(); } };
 const mv = k => { const d = new Date(ym[0], ym[1] + k, 1); ym = [d.getFullYear(), d.getMonth()]; draw(); }; $('prev').onclick = () => mv(-1); $('nxt').onclick = () => mv(1);
 $('addday').onclick = () => openForm(null, sel); $('add').onclick = () => openForm();
 $('tabT').onclick = () => { tab = 't'; draw(); }; $('tabC').onclick = () => { tab = 'c'; draw(); };
 $('undo').onclick = () => { $('toast').hidden = true; const f = undoFn; undoFn = null; if (f) f(); };
-$('ham').onclick = $('st').onclick = () => { showState(); $('km').textContent = ''; $('menu').showModal(); };
+$('ham').onclick = $('st').onclick = () => { showState(); $('km').textContent = $('pm').textContent = ''; showPush(); $('menu').showModal(); };
 $('mc').onclick = () => $('menu').close(); $('now').onclick = () => { state = 'busy'; sync(); };
 $('cut').onclick = () => { const n = pending(); if (n && $('cut').dataset.sure !== '1') { $('cut').dataset.sure = '1'; $('km').textContent = '未送信が ' + n + '件あります。外しても端末には残ります。もう一度押すと外します'; return; } $('cut').dataset.sure = ''; try { localStorage.removeItem(LK); } catch (e) {} state = 'idle'; showState(); $('km').textContent = '鍵を外しました'; };
 $('kf').onsubmit = async e => {
@@ -207,6 +210,52 @@ $('kf').onsubmit = async e => {
   try { await checkKey(k); localStorage.setItem(LK, k); $('key').value = ''; $('km').textContent = ''; await sync(); $('km').textContent = state === 'ok' ? 'つながりました' : ''; }
   catch (x) { $('km').textContent = x instanceof Stop ? x.message : 'つながりません。電波を確かめてください'; }
   $('kb').disabled = false;
+};
+
+/* ---------- 通知 ---------- */
+const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fromU = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt());
+const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+async function pushFile(key) {
+  const r = await api('/contents/push.json', key);
+  if (r.status === 404) { await checkKey(key); return { sha: null, d: null }; }
+  if (!r.ok) refuse(r);
+  const j = await r.json(); let d; try { d = JSON.parse(unb64(j.content)); } catch (e) {}
+  if (!d || !d.vapid || !Array.isArray(d.subs)) throw new Stop('通知の設定が読めません');
+  return { sha: j.sha, d };
+}
+async function showPush() {
+  let on = false;
+  try { on = canPush && Notification.permission === 'granted' && !!(await (await navigator.serviceWorker.ready).pushManager.getSubscription()); } catch (e) {}
+  $('pt').textContent = !canPush ? 'この開き方では通知を使えません。iPhoneでは、ホーム画面のアイコンから開いてください。' : Notification.permission === 'denied' ? '通知が止められています。端末の設定で「日めくり」の通知を許可してください。' : on ? 'この端末に、予定の1週間前と前日の朝に知らせます。' : '予定の1週間前と前日の朝に、この端末へ知らせます。';
+  $('pb').textContent = on ? '試しの通知を送る' : '通知をオンにする'; $('pb').disabled = !canPush;
+}
+$('pb').onclick = async () => {
+  const say = m => $('pm').textContent = m, key = getKey();
+  if (!key) return say('先に、上の鍵をつないでください');
+  let step = Notification.requestPermission();         // 押した直後に呼ばないと、iPhone で断られる
+  $('pb').disabled = true; say('設定しています');
+  try {
+    if (await step !== 'granted') throw new Stop('通知が許可されませんでした');
+    const reg = await navigator.serviceWorker.ready;
+    for (let i = 0; ; i++) {
+      let { sha, d } = await pushFile(key);
+      if (!d) { // 通知を送るための鍵の組。自分の端末に知らせるためだけのもので、非公開の箱に置く
+        const p = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+        d = { vapid: { pub: b64u(await crypto.subtle.exportKey('raw', p.publicKey)), priv: (await crypto.subtle.exportKey('jwk', p.privateKey)).d }, subs: [] };
+      }
+      let s = await reg.pushManager.getSubscription();
+      if (s && s.options.applicationServerKey && b64u(s.options.applicationServerKey) !== d.vapid.pub) { await s.unsubscribe(); s = null; }
+      if (!s) s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromU(d.vapid.pub) });
+      const sub = s.toJSON();
+      d.subs = [...d.subs.filter(x => x.sub.endpoint !== sub.endpoint), { name: /iPhone/.test(navigator.userAgent) ? 'iPhone' : 'パソコン', at: new Date().toISOString(), sub }];
+      const r = await api('/contents/push.json', key, { method: 'PUT', body: JSON.stringify({ message: '通知をオンにする', content: b64(JSON.stringify(d, null, 1) + '\n'), ...(sha ? { sha } : {}) }) });
+      if ((r.status === 409 || r.status === 422) && i < 4) { await new Promise(f => setTimeout(f, 500)); continue; }
+      if (!r.ok) refuse(r); break;
+    }
+    say('設定しました。試しの通知が、数分以内に届きます');
+  } catch (e) { say(e instanceof Stop ? e.message : 'うまくいきませんでした（' + (e.name || '') + '）'); }
+  await showPush();
 };
 
 /* ---------- 始める ---------- */
