@@ -104,6 +104,19 @@ function sheet(x) {
 }
 const row = x => `<button class="row ${x.done ? 'done' : ''}" data-id="${esc(x.id)}"><time>${x.date ? md(x.date) : '日付なし'}</time><span>${esc(x.title)}${x.place ? `<em>${esc(x.place)}</em>` : ''}</span><small>${x.done ? '済み' : hm(x) || (x.kind === 'due' ? (x.date ? rest(left(x.date)) : '') : '予定')}</small></button>`;
 const dayRow = (d, l) => { const n = left(d); return `<button class="row" ${l.length > 1 ? `data-day="${d}"` : `data-id="${esc(l[0].id)}"`}><time>${md(d)}</time><span>${esc(l[0].title)}${l.length > 1 ? ' など' + l.length + '件' : ''}</span><small class="${n <= 7 ? 'soon' : ''}">${n <= 7 ? 'もうすぐ・' : ''}${rest(n)}</small></button>`; };
+let flipping = () => false; // めくっている途中かどうか（flip.js が入れ替える）
+// 月の紙の中身（めくる途中の紙にも使う）。どの月も紙の大きさは同じで、週の数で1マスの高さを割る
+const monthTitle = (y, m) => `${y}年<span class="num">${m + 1}</span>月`;
+const monthRows = (y, m) => `20px repeat(${Math.ceil((new Date(y, m, 1).getDay() + new Date(y, m + 1, 0).getDate()) / 7)},minmax(0,1fr))`;
+function monthCells(y, m) {
+  const f = new Date(y, m, 1).getDay(), N = new Date(y, m + 1, 0).getDate();
+  let h = [...W].map((c, i) => `<span class="d${i}">${c}</span>`).join('');
+  for (let d = 1; d <= N; d++) {
+    const k = iso(new Date(y, m, d)), it = items.filter(x => x.date === k).sort(cmp);
+    h += `<button data-d="${k}" ${d === 1 ? `style="grid-column:${f + 1}"` : ''} class="${k === T() ? 'now ' : ''}${k === sel ? 'sel' : ''}" aria-label="${m + 1}月${d}日 ${it.length}件"><span class="num d${(f + d - 1) % 7}">${d}</span><span class="m">${it.slice(0, 3).map(x => `<i class="${x.kind === 'due' ? 'due' : 'event'} ${x.done ? 'done' : ''}" data-t="${esc(x.title)}"></i>`).join('')}</span></button>`;
+  }
+  return h;
+}
 function draw() {
   const q = queue(); skip = q.job.length ? skip % q.job.length : 0; cur = q.job[skip] || null;
   const old = $('pad').querySelector('.sheet:not(.off)'), h0 = sheet(cur);
@@ -113,14 +126,8 @@ function draw() {
   for (const x of q.live) if (x !== cur) { if (x.date <= T()) near.push(row(x)); else (seen[x.date] ??= (near.push(x.date), [])).push(x); }
   $('next').innerHTML = near.slice(0, 2).map(r => seen[r] ? dayRow(r, seen[r]) : r).join('') + (un.length ? `<button class="row" data-un><time>日付なし</time><span>${un.length}件あります</span><small>見る</small></button>` : '');
   $('unl').innerHTML = un.map(row).join('') || '<p>ありません</p>';
-  const [y, m] = ym, f = new Date(y, m, 1).getDay(), N = new Date(y, m + 1, 0).getDate();
-  $('mon').innerHTML = `${y}年<span class="num">${m + 1}</span>月`;
-  let h = [...W].map((c, i) => `<span class="d${i}">${c}</span>`).join('') + '<span></span>'.repeat(f);
-  for (let d = 1; d <= N; d++) {
-    const k = iso(new Date(y, m, d)), it = items.filter(x => x.date === k).sort(cmp);
-    h += `<button data-d="${k}" class="${k === T() ? 'now ' : ''}${k === sel ? 'sel' : ''}" aria-label="${m + 1}月${d}日 ${it.length}件"><span class="num d${(f + d - 1) % 7}">${d}</span><span class="m">${it.slice(0, 3).map(x => `<i class="${x.kind === 'due' ? 'due' : 'event'} ${x.done ? 'done' : ''}" data-t="${esc(x.title)}"></i>`).join('')}</span></button>`;
-  }
-  $('grid').innerHTML = h; $('dayname').textContent = md(sel);
+  if (!flipping()) { $('mon').innerHTML = monthTitle(...ym); $('grid').style.gridTemplateRows = monthRows(...ym); $('grid').innerHTML = monthCells(...ym); } // めくる途中は触らず、終わりに描き直す
+  $('dayname').textContent = md(sel);
   $('list').innerHTML = items.filter(x => x.date === sel).sort(cmp).map(row).join('') || '<p>この日は何もありません</p>';
   $('app').className = tab; $('tabT').setAttribute('aria-pressed', tab === 't'); $('tabC').setAttribute('aria-pressed', tab === 'c');
   if ($('view').open) fillView();
@@ -213,7 +220,7 @@ $('pad').onclick = e => { const a = e.target.dataset.a; if (cur && e.target.clos
 $('next').onclick = e => { const g = e.target.closest('[data-day]'); if (g) { sel = g.dataset.day; const d = day(sel); ym = [d.getFullYear(), d.getMonth()]; tab = 'c'; draw(); return; } if (e.target.closest('[data-un]')) $('und').showModal(); else pick(e); }; $('list').onclick = $('unl').onclick = pick;
 for (const i of ['und', 'menu', 'view']) $(i).onclick = e => { if (e.target === $(i)) $(i).close(); };
 $('grid').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { sel = b.dataset.d; draw(); } };
-const mv = k => { const d = new Date(ym[0], ym[1] + k, 1); ym = [d.getFullYear(), d.getMonth()]; draw(); }; $('prev').onclick = () => mv(-1); $('nxt').onclick = () => mv(1);
+const mv = k => { const d = new Date(ym[0], ym[1] + k, 1); ym = [d.getFullYear(), d.getMonth()]; draw(); }; $('prev').onclick = () => mv(-1); $('nxt').onclick = () => mv(1); // flip.js があれば、めくる動きに替わる
 $('addday').onclick = () => openForm(null, sel); $('add').onclick = () => openForm();
 $('tabT').onclick = () => { tab = 't'; draw(); }; $('tabC').onclick = () => { tab = 'c'; draw(); };
 $('undo').onclick = () => { $('toast').hidden = true; const f = undoFn; undoFn = null; if (f) f(); };

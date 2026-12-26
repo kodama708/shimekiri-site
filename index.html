@@ -54,12 +54,24 @@ h1,h2,p{margin:0}[hidden]{display:none!important}
 </section>
 
 <style>
-#wall{flex:none;background:var(--paper);border-radius:4px;overflow:hidden;padding-bottom:6px}
-#wall header{display:flex;align-items:center;justify-content:space-between;padding:2px 6px}#wall h2{font-size:19px;font-weight:900}#wall h2 .num{font-size:34px;line-height:1.2;margin-inline:4px}
+#wall{--c:clamp(44px,7.6vh,84px);position:relative;z-index:2;flex:none;padding-bottom:8px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}#wall.drag{cursor:grabbing}
+#wall .bar{position:relative;z-index:5;border-radius:4px 4px 0 0}
+#stage{position:relative;height:calc(var(--c)*5 + 86px);perspective:2800px;perspective-origin:50% 45%}
+#stage::before,#stage::after{content:"";position:absolute;inset:auto 3px -4px;height:12px;background:var(--under);border-radius:0 0 4px 4px;border-bottom:1px solid var(--line)}
+#stage::before{inset:auto 6px -8px;box-shadow:0 4px 0 #0002}
+.page{position:absolute;inset:0;background:var(--paper);border-radius:0 0 4px 4px;overflow:hidden;display:flex;flex-direction:column;padding-bottom:6px}
+#live{z-index:1}#under{z-index:2}#under::after{content:"";position:absolute;inset:0;background:#000;opacity:var(--sh,0)}
+#flip,.strip{position:absolute;left:0;right:0;transform-style:preserve-3d}#flip{inset:0;z-index:3;pointer-events:none}
+.strip{transform-origin:50% 0;will-change:transform}
+.face,.rear{position:absolute;inset:0 0 -1px;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.rear{opacity:var(--o,1);background:light-dark(#efeadd,#2e2b24);transform:rotateX(180deg)}
+.face .page{inset:auto 0 auto;border-radius:0}
+.face::after,.rear::after{content:"";position:absolute;inset:0;background:linear-gradient(rgb(0 0 0/var(--s,0)),rgb(0 0 0/var(--e,0)))}.rear::after{transform:scaleY(-1)}
+#wall header{flex:none;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 6px}#wall h2{font-size:19px;font-weight:900}#wall h2 .num{font-size:34px;line-height:1.2;margin-inline:4px}
 #wall header button{font-size:22px;width:48px}
-.g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:0 6px}.g>span{text-align:center;font-size:13px;font-weight:700}
-.g button{height:clamp(44px,7.6vh,84px);padding:2px;border-radius:0;border-top:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:2px;overflow:hidden}
-.g button .num{font-size:18px;line-height:26px;width:28px;border-radius:50%}.g .now .num{background:var(--btn);color:#fff}.g .sel{background:light-dark(#fdeeb9,#4b3f17)}
+.g{flex:1;min-height:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:0 6px}.g>span{text-align:center;font-size:13px;line-height:20px;font-weight:700}
+.g button{min-height:0;padding:2px;border-radius:0;border-top:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:2px;overflow:hidden}
+.g button .num{flex:none;font-size:18px;line-height:26px;width:28px;border-radius:50%}.g .now .num{background:var(--btn);color:#fff}.g .sel{background:light-dark(#fdeeb9,#4b3f17)}
 .m{display:flex;gap:3px;flex-wrap:wrap;justify-content:center}.m i{width:8px;height:8px;border-radius:50%;background:var(--blue);font-style:normal}.m i.due{background:var(--btn);border-radius:1px}.m i.done{opacity:.35}
 #day{flex:1;min-height:0;background:var(--paper);border-radius:4px;display:flex;flex-direction:column}
 #day header{display:flex;justify-content:space-between;align-items:center;padding:4px 4px 0 14px;font-weight:900}#day header button{color:var(--red);font-weight:700}
@@ -67,12 +79,12 @@ h1,h2,p{margin:0}[hidden]{display:none!important}
 nav{grid-row:3;display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:10px}nav button{height:54px;font-weight:700;background:var(--paper);padding:0 4px}nav [aria-pressed=true]{background:var(--ink);color:var(--paper)}nav .go{background:var(--btn);font-size:18px}
 #app.t #cal,#app.c #today{display:none}
 @media(min-width:760px){#app{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:14px 20px}#app.t #cal,#app.c #today{display:flex}#cal{grid-area:2/2}nav{grid-area:3/1/4/3;grid-template-columns:1fr}nav button:not(.go){display:none}
-.m{display:block;width:100%;padding:0 2px}.m i{display:block;width:auto;height:auto;border-radius:2px!important;font-size:13px;line-height:17px;color:#fff;background:#1d55b0;padding:0 3px;margin-bottom:2px;white-space:nowrap;overflow:hidden}.m i::before{content:attr(data-t)}.g button{height:clamp(52px,9.4vh,96px)}}
+.m{display:block;width:100%;padding:0 2px}.m i{display:block;width:auto;height:auto;border-radius:2px!important;font-size:13px;line-height:17px;color:#fff;background:#1d55b0;padding:0 3px;margin-bottom:2px;white-space:nowrap;overflow:hidden}.m i::before{content:attr(data-t)}#wall{--c:clamp(52px,9.4vh,96px)}}
 </style>
 <section id="cal" aria-label="カレンダー">
  <div id="wall"><div class="bar"><i></i><i></i><i></i><i></i><i></i></div>
- <header><button id="prev" aria-label="前の月">‹</button><h2 id="mon"></h2><button id="nxt" aria-label="次の月">›</button></header>
- <div class="g" id="grid"></div></div>
+ <div id="stage"><div class="page" id="live"><header><button id="prev" aria-label="前の月">‹</button><h2 id="mon"></h2><button id="nxt" aria-label="次の月">›</button></header>
+ <div class="g" id="grid"></div></div></div></div>
  <div id="day"><header><span id="dayname"></span><button id="addday">この日に足す</button></header><div id="list"></div></div>
 </section>
 <nav><button id="tabT">今日</button><button id="tabC">カレンダー</button><button id="add" class="go">記録する</button></nav>
@@ -118,4 +130,5 @@ form h2,#un h2{font-size:18px;font-weight:900}
 
 <script src="logic.js"></script>
 <script src="app.js"></script>
+<script src="flip.js"></script>
 </body></html>
