@@ -1,27 +1,25 @@
-// カレンダーを紙のようにめくる（下から上へなぞると次の月、上から下へなぞると前の月）
-// app.js の ym・draw・monthTitle・monthCells・monthRows を使う
-flipping = (() => {
-  const wall = $('wall'), stage = $('stage'), calm = matchMedia('(prefers-reduced-motion:reduce)');
-  const N = 12, clamp = x => Math.max(0, Math.min(1, x)); // N は紙の曲がりを作る横長の帯の数
-  const shift = k => { const d = new Date(ym[0], ym[1] + k, 1); return [d.getFullYear(), d.getMonth()]; };
-  const html = ([y, m]) => `<header><button>‹</button><h2>${monthTitle(y, m)}</h2><button>›</button></header><div class="g" style="grid-template-rows:${monthRows(y, m)}">${monthCells(y, m)}</div>`;
-  // turn: めくっている途中の紙。k は 1 が次の月・-1 が前の月、p は 0（下りている）から 1（めくり終わり）
+// 紙をめくる動き。カレンダー（次の月・前の月）と「今日」（次の予定・前の予定）の両方で使う
+// 下から上へなぞると次、上から下へなぞると前。中身は app.js の関数で作る
+{
+const calm = matchMedia('(prefers-reduced-motion:reduce)'), N = 12, clamp = x => Math.max(0, Math.min(1, x)); // N は紙の曲がりを作る横長の帯の数
+// grab: なぞる場所　stage: 紙を置く場所　cls: 紙の見た目　page(t): t の紙の中身　here(): 今の t　near(k): 次(1)・前(-1)の t、無ければ undefined　show(t): t に替えて描き直す
+function makeFlip({ grab, stage, cls, page, here, near, show }) {
+  // turn: めくっている途中の紙。k は 1 が次・-1 が前、p は 0（下りている）から 1（めくり終わり）
   let turn = null, g = null, ate = false;
+  const div = (c, h) => { const d = document.createElement('div'); d.className = c; if (h != null) d.innerHTML = h; return d; };
 
-  function build(k) {
-    const H = stage.clientHeight, sh = H / N, flip = document.createElement('div'), pg = document.createElement('div');
-    flip.id = 'flip'; flip.inert = true;
-    pg.className = 'page'; pg.innerHTML = html(k > 0 ? ym : shift(-1)); pg.style.height = H + 'px';
+  function build(k, to) {
+    const H = stage.clientHeight, sh = H / N, flip = div('flip'), pg = div(cls, page(k > 0 ? here() : to));
+    flip.inert = true; pg.style.height = H + 'px';
     const segs = []; let parent = flip, under = null;
     for (let i = 0; i < N; i++) {
-      const s = document.createElement('div'), a = document.createElement('div'), b = document.createElement('div'), c = pg.cloneNode(true);
-      s.className = 'strip'; s.style.top = (i ? sh : 0) + 'px'; s.style.height = sh + 'px';
-      a.className = 'face'; b.className = 'rear'; c.style.top = -i * sh + 'px';
+      const s = div('strip'), a = div('face'), b = div('rear'), c = pg.cloneNode(true);
+      s.style.top = (i ? sh : 0) + 'px'; s.style.height = sh + 'px'; c.style.top = -i * sh + 'px';
       a.append(c); s.append(a, b); parent.append(s); segs.push(s); parent = s;
     }
-    if (k > 0) { under = document.createElement('div'); under.id = 'under'; under.className = 'page'; under.inert = true; under.innerHTML = html(shift(1)); stage.append(under); }
+    if (k > 0) { under = div(cls + ' under', page(to)); under.inert = true; stage.append(under); }
     stage.append(flip);
-    turn = { k, p: 0, segs, under, flip, raf: 0, goal: null };
+    turn = { k, to, p: 0, segs, under, flip, raf: 0, goal: null };
     pose(k > 0 ? 0 : 1);
   }
   function pose(p) {
@@ -42,8 +40,8 @@ flipping = (() => {
     if (!turn) return;
     cancelAnimationFrame(turn.raf);
     const t = turn; turn = null;
-    if (t.goal === (t.k > 0 ? 1 : 0)) ym = shift(t.k);
-    draw(); t.flip.remove(); t.under?.remove();
+    if (t.goal === (t.k > 0 ? 1 : 0)) show(t.to); else draw();
+    t.flip.remove(); t.under?.remove();
   }
   function settle(goal, ms) {
     const t = turn, from = t.p, t0 = performance.now(); t.goal = goal;
@@ -56,11 +54,16 @@ flipping = (() => {
     };
     t.raf = requestAnimationFrame(step);
   }
-  const press = k => { if (g?.on) return; end(); if (calm.matches) { ym = shift(k); return draw(); } build(k); settle(k > 0 ? 1 : 0, 650); };
-  $('prev').onclick = () => press(-1); $('nxt').onclick = () => press(1);
+  // ボタンや一覧から。to は、めくり終わりを待たずに続けて押せるよう、前の動きを終わらせてから決める
+  function go(k, to) {
+    if (g?.on) return;
+    end(); to ??= near(k); if (to === undefined) return;
+    if (calm.matches) return show(to);
+    build(k, to); settle(k > 0 ? 1 : 0, 650);
+  }
 
   // 指（パソコンではマウス）でなぞる
-  wall.addEventListener('pointerdown', e => {
+  grab.addEventListener('pointerdown', e => {
     if (g || e.button) return;
     end(); ate = false;
     g = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, log: [[e.timeStamp, e.clientY]] };
@@ -71,9 +74,10 @@ flipping = (() => {
       const dx = e.clientX - g.x, dy = e.clientY - g.y;
       if (Math.hypot(dx, dy) < 8) return;
       ate = true;
-      if (Math.abs(dx) > Math.abs(dy)) { g = null; return; } // 横なぞりは何もしない
-      g.on = true; g.y = e.clientY; build(dy < 0 ? 1 : -1);
-      wall.classList.add('drag'); try { wall.setPointerCapture(e.pointerId); } catch (x) {}
+      const k = dy < 0 ? 1 : -1, to = Math.abs(dx) > Math.abs(dy) ? undefined : near(k); // 横なぞりは何もしない
+      if (to === undefined) { g = null; return; }
+      g.on = true; g.y = e.clientY; build(k, to);
+      grab.classList.add('drag'); try { grab.setPointerCapture(e.pointerId); } catch (x) {}
       return;
     }
     if (!turn) return;
@@ -83,18 +87,36 @@ flipping = (() => {
   });
   const up = e => {
     if (!g || e.pointerId !== g.id) return;
-    const s = g; g = null; wall.classList.remove('drag');
+    const s = g; g = null; grab.classList.remove('drag');
     if (!s.on || !turn) return;
     const [t0, y0] = s.log[0], dt = e.timeStamp - t0;
     const v = dt > 0 ? (s.log.at(-1)[1] - y0) / dt * -turn.k : 0; // めくる向きへの速さ（px/ミリ秒）
     const amt = turn.k > 0 ? turn.p : 1 - turn.p;
-    const go = e.type !== 'pointercancel' && (v > .35 || amt > .3 && v > -.35), goal = go === turn.k > 0 ? 1 : 0;
+    const ok = e.type !== 'pointercancel' && (v > .35 || amt > .3 && v > -.35), goal = ok === turn.k > 0 ? 1 : 0;
     settle(goal, 180 + 300 * Math.abs(goal - turn.p));
   };
   addEventListener('pointerup', up); addEventListener('pointercancel', up);
-  wall.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
-  wall.addEventListener('dragstart', e => e.preventDefault());
-  wall.addEventListener('click', e => { if (ate && e.detail) { e.stopPropagation(); e.preventDefault(); } ate = false; }, true); // なぞった直後は、日付を押したことにしない
+  grab.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  grab.addEventListener('dragstart', e => e.preventDefault());
+  grab.addEventListener('click', e => { if (ate && e.detail) { e.stopPropagation(); e.preventDefault(); } ate = false; }, true); // なぞった直後は、押したことにしない
   addEventListener('resize', end);
-  return () => !!turn;
-})();
+  return { busy: () => !!turn, go };
+}
+
+// カレンダー
+const month = k => { const d = new Date(ym[0], ym[1] + k, 1); return [d.getFullYear(), d.getMonth()]; };
+const cal = makeFlip({
+  grab: $('wall'), stage: $('stage'), cls: 'page', here: () => ym, near: month, show: t => { ym = t; draw(); },
+  page: ([y, m]) => `<header><button>‹</button><h2>${monthTitle(y, m)}</h2><button>›</button></header><div class="g" style="grid-template-rows:${monthRows(y, m)}">${monthCells(y, m)}</div>`
+});
+$('prev').onclick = () => cal.go(-1); $('nxt').onclick = () => cal.go(1);
+
+// 今日。t は予定の id。最後の次は1件目に戻り、1件目より前にはめくれない
+const place = id => queue().job.findIndex(x => x.id === id);
+const pad = makeFlip({
+  grab: $('pad'), stage: $('desk'), cls: 'page leaf', here: () => cur?.id, show: showJob,
+  near: k => { const l = queue().job, i = place(cur?.id); return l.length < 2 || k < 0 && i < 1 ? undefined : l[(i + k) % l.length].id; },
+  page: id => { const l = queue().job, i = place(id); return sheet(l[i], i, l.length); }
+});
+paper = { cal: cal.busy, day: pad.busy, next: () => pad.go(1), to: id => { if (id !== cur?.id) pad.go(place(id) > place(cur?.id) ? 1 : -1, id); } };
+}

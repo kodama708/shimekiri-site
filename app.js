@@ -88,7 +88,7 @@ function showState() {
 }
 
 /* ---------- 画面 ---------- */
-let tab = 't', ym = [new Date().getFullYear(), new Date().getMonth()], sel = T(), skip = 0, cur = null, shown = T();
+let tab = 't', ym = [new Date().getFullYear(), new Date().getMonth()], sel = T(), skip = 0, cur = null, shown = T(), leafNow = null;
 // 終わりが空の予定は、同じ日の次の予定が始まったら引っ込める（カレンダーには残る）
 const passed = (x, h) => !!x.time && items.some(y => y.kind === 'event' && y.date === x.date && y.time > x.time && y.time <= h);
 function queue() {
@@ -96,15 +96,18 @@ function queue() {
   const live = items.filter(x => !x.done && x.date && (x.kind === 'due' || x.date > t || x.date === t && (x.end ? over(x) || x.end >= h : !passed(x, h)))).sort(cmp);
   return { live, job: live.filter(x => x.kind === 'due' || x.date === t) };
 }
-function sheet(x) {
+function sheet(x, i, n1) { // x＝大きく出すもの、n1 件中の i 番め（0 から）
   const n = new Date(), w = n.getDay(), c = 'd' + w, none = !items.length;
-  return `<div class="sheet"><div class="bar"><i></i><i></i></div><div class="top"><span>${n.getFullYear()}年</span><span>${n.getMonth() + 1}月</span></div><div class="big num ${c}">${n.getDate()}</div><div class="wd ${c}">${W[w]}曜日</div>
+  return `<div class="top"><span>${n.getFullYear()}年${n.getMonth() + 1}月</span>${n1 > 1 ? `<span class="cnt" aria-label="${n1}件中の${i + 1}件目">${i + 1} / ${n1}</span>` : ''}</div><div class="big num ${c}">${n.getDate()}</div><div class="wd ${c}">${W[w]}曜日</div>
 <div class="job">${x ? `<h1>${esc(x.title)}</h1><b>${rest(left(x.date))}</b><span>${md(x.date)}${hm(x) ? ' ' + hm(x) : ''}${x.kind === 'due' ? ' まで' : ''}</span>${x.place ? `<span class="pl">場所：${esc(x.place)}</span>` : ''}${x.memo ? `<span class="me">${esc(x.memo)}</span>` : ''}` : none ? '<h1>まだ何もありません</h1><span>「記録する」から、最初の1つをどうぞ</span>' : '<h1>今やることはありません</h1><span>ゆっくりしてください</span>'}</div>
-<div class="act">${x ? '<button data-a="skip">ほかを見る</button><button class="ok" data-a="done">終わった</button>' : ''}</div></div>`;
+<div class="act">${x ? (n1 > 1 ? '<button data-a="skip">ほかを見る</button>' : '') + '<button class="ok" data-a="done">終わった</button>' : ''}</div>`;
 }
 const row = x => `<button class="row ${x.done ? 'done' : ''}" data-id="${esc(x.id)}"><time>${x.date ? md(x.date) : '日付なし'}</time><span>${esc(x.title)}${x.place ? `<em>${esc(x.place)}</em>` : ''}</span><small>${x.done ? '済み' : hm(x) || (x.kind === 'due' ? (x.date ? rest(left(x.date)) : '') : '予定')}</small></button>`;
-const dayRow = (d, l) => { const n = left(d); return `<button class="row" ${l.length > 1 ? `data-day="${d}"` : `data-id="${esc(l[0].id)}"`}><time>${md(d)}</time><span>${esc(l[0].title)}${l.length > 1 ? ' など' + l.length + '件' : ''}</span><small class="${n <= 7 ? 'soon' : ''}">${n <= 7 ? 'もうすぐ・' : ''}${rest(n)}</small></button>`; };
-let flipping = () => false; // めくっている途中かどうか（flip.js が入れ替える）
+// 「今日」の下の欄の締切1行。押すと、上の紙がその締切までめくれる
+const dueRow = x => { const n = left(x.date); return `<button class="row" data-due="${esc(x.id)}" aria-current="${x === cur}"><b class="${n <= 7 ? 'soon' : ''}">${n < 0 ? -n + '日すぎ' : rest(n)}</b><span>${esc(x.title)}</span><small>${md(x.date)}${x.time ? ' ' + x.time : ''}</small></button>`; };
+// 紙をめくる動き（flip.js が入れ替える。無くても、めくらずに切り替わる）。cal・day はめくっている途中かどうか
+function showJob(id) { skip = Math.max(0, queue().job.findIndex(x => x.id === id)); draw(); }
+let paper = { cal: () => false, day: () => false, next: () => { skip++; draw(); }, to: showJob };
 // 月の紙の中身（めくる途中の紙にも使う）。どの月も紙の大きさは同じで、週の数で1マスの高さを割る
 const monthTitle = (y, m) => `${y}年<span class="num">${m + 1}</span>月`;
 const monthRows = (y, m) => `20px repeat(${Math.ceil((new Date(y, m, 1).getDay() + new Date(y, m + 1, 0).getDate()) / 7)},minmax(0,1fr))`;
@@ -119,14 +122,14 @@ function monthCells(y, m) {
 }
 function draw() {
   const q = queue(); skip = q.job.length ? skip % q.job.length : 0; cur = q.job[skip] || null;
-  const old = $('pad').querySelector('.sheet:not(.off)'), h0 = sheet(cur);
-  if (!old || $('pad').dataset.h !== h0) { if (old) old.remove(); $('pad').insertAdjacentHTML('afterbegin', h0); $('pad').dataset.h = h0; }
+  const h0 = sheet(cur, skip, q.job.length);           // めくる途中は触らず、終わりに描き直す
+  if (!paper.day() && leafNow !== h0) $('leaf').innerHTML = leafNow = h0;
   const un = items.filter(x => !x.done && !x.date);
-  const near = [], seen = {};                          // 今日の分は1件ずつ、先の日は1日1行にまとめる
-  for (const x of q.live) if (x !== cur) { if (x.date <= T()) near.push(row(x)); else (seen[x.date] ??= (near.push(x.date), [])).push(x); }
-  $('next').innerHTML = near.slice(0, 2).map(r => seen[r] ? dayRow(r, seen[r]) : r).join('') + (un.length ? `<button class="row" data-un><time>日付なし</time><span>${un.length}件あります</span><small>見る</small></button>` : '');
+  const due = q.live.filter(x => x.kind === 'due'), y0 = $('dues').scrollTop; // 締切は近い順に全部
+  $('duen').textContent = due.length + '件';
+  $('dues').innerHTML = (due.map(dueRow).join('') || '<p>締切はありません</p>') + (un.length ? `<button class="row" data-un><time>日付なし</time><span>${un.length}件あります</span><small>見る</small></button>` : ''); $('dues').scrollTop = y0;
   $('unl').innerHTML = un.map(row).join('') || '<p>ありません</p>';
-  if (!flipping()) { $('mon').innerHTML = monthTitle(...ym); $('grid').style.gridTemplateRows = monthRows(...ym); $('grid').innerHTML = monthCells(...ym); } // めくる途中は触らず、終わりに描き直す
+  if (!paper.cal()) { $('mon').innerHTML = monthTitle(...ym); $('grid').style.gridTemplateRows = monthRows(...ym); $('grid').innerHTML = monthCells(...ym); } // めくる途中は触らず、終わりに描き直す
   $('dayname').textContent = md(sel);
   $('list').innerHTML = items.filter(x => x.date === sel).sort(cmp).map(row).join('') || '<p>この日は何もありません</p>';
   $('app').className = tab; $('tabT').setAttribute('aria-pressed', tab === 't'); $('tabC').setAttribute('aria-pressed', tab === 'c');
@@ -138,8 +141,8 @@ function toast(m, fn) { $('tm').textContent = m; undoFn = fn; $('undo').hidden =
 const find = id => items.find(x => x.id === id);
 function setDone(id, v) { const x = find(id); if (x) x.done = v; changed(); }
 function finish(id) {
-  const o = $('pad').querySelector('.sheet:not(.off)').cloneNode(true); o.classList.add('off'); o.inert = true;
-  setDone(id, true); $('pad').append(o); setTimeout(() => o.remove(), 700);
+  const o = $('leaf').cloneNode(true); o.removeAttribute('id'); o.classList.add('off'); o.inert = true;
+  setDone(id, true); $('desk').append(o); setTimeout(() => o.remove(), 700);
   toast('終わりました', () => setDone(id, false));
 }
 
@@ -216,8 +219,9 @@ $('mic').onclick = () => {
 
 /* ---------- ボタン ---------- */
 const pick = e => { const b = e.target.closest('[data-id]'), x = b && find(b.dataset.id); if (x) openView(x); };
-$('pad').onclick = e => { const a = e.target.dataset.a; if (cur && e.target.closest('.job')) return openView(cur); if (a === 'done' && cur) finish(cur.id); if (a === 'skip') { skip++; draw(); } };
-$('next').onclick = e => { const g = e.target.closest('[data-day]'); if (g) { sel = g.dataset.day; const d = day(sel); ym = [d.getFullYear(), d.getMonth()]; tab = 'c'; draw(); return; } if (e.target.closest('[data-un]')) $('und').showModal(); else pick(e); }; $('list').onclick = $('unl').onclick = pick;
+$('pad').onclick = e => { const a = e.target.dataset.a; if (cur && e.target.closest('.job')) return openView(cur); if (a === 'done' && cur) finish(cur.id); if (a === 'skip') paper.next(); };
+$('dues').onclick = e => { const b = e.target.closest('[data-due]'); if (b) paper.to(b.dataset.due); else if (e.target.closest('[data-un]')) $('und').showModal(); };
+$('list').onclick = $('unl').onclick = pick;
 for (const i of ['und', 'menu', 'view']) $(i).onclick = e => { if (e.target === $(i)) $(i).close(); };
 $('grid').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { sel = b.dataset.d; draw(); } };
 const mv = k => { const d = new Date(ym[0], ym[1] + k, 1); ym = [d.getFullYear(), d.getMonth()]; draw(); }; $('prev').onclick = () => mv(-1); $('nxt').onclick = () => mv(1); // flip.js があれば、めくる動きに替わる

@@ -1,5 +1,5 @@
 // 電波がなくても開けるようにする。つながるときは、いつも新しい版を使う
-const C = 'shimekiri-9', SHELL = ['./', 'index.html', 'app.js', 'flip.js', 'logic.js', 'manifest.json', 'icon-180.png', 'icon-512.png'];
+const C = 'shimekiri-10', SHELL = ['./', 'index.html', 'app.js', 'flip.js', 'logic.js', 'manifest.json', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('shimekiri-') && n !== C).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 // 通知が届いたとき・押されたとき
