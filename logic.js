@@ -18,7 +18,7 @@ function kanjiNum(s) {
 // 書いた言葉から、内容・日付・時刻・種類（締切 due／予定 event）を読み取る
 function parse(raw, now = new Date()) {
   const M = '\u0001';
-  let s = kanjiNum(raw.normalize('NFKC').trim()), date = null, time = null, until = '';
+  let s = kanjiNum(raw.normalize('NFKC').trim()), date = null, time = null, end = null;
   const t0 = plus(now, 0), y = t0.getFullYear(), m = t0.getMonth();
   const mk = (a, b, c) => { const d = new Date(a, b, c); return d.getMonth() === ((b % 12) + 12) % 12 && d.getDate() === c ? d : null; };
   const mon = plus(t0, -((t0.getDay() + 6) % 7)); // 週は月曜はじまり
@@ -45,22 +45,22 @@ function parse(raw, now = new Date()) {
     const h = +r[2] + (pm && r[2] < 12 ? 12 : 0), n = +(r[3] || r[4] || (r[5] ? 30 : 0));
     if (h < 24 && n < 60) {
       time = P(h) + ':' + P(n);
-      if (r[6]) until = '（〜' + clock(+r[6] + (pm && r[6] < 12 ? 12 : 0), r[7], r[8], r[9]) + '）'; // 終わりの時刻は内容に残す
+      if (r[6]) { const e = +r[6] + (pm && r[6] < 12 ? 12 : 0); if (e < 24) end = clock(e, r[7], r[8], r[9]); }
       s = s.replace(r[0], M);
     }
   }
   const due = /まで|締め?切|〆切|提出/.test(s);
-  if (!date && !time) return { title: raw.trim(), date, time, kind: 'due' };
+  if (!date && !time) return { title: raw.trim(), date, time, end, kind: 'due' };
   s = s.replace(/(が|は|の)?(締め?切り?|〆切)/g, ' ').replace(/[（(][月火水木金土日][)）]/, '')
     .replace(/(\s)[はがを]?\u0001/g, '$1' + M).replace(/\u0001\s*(?=\u0001)/g, '')
     .replace(/\u0001(までに|までの|まで|から|に|の|は|が|、|,)*/g, ' ')
     .replace(/\s+/g, ' ').trim().replace(/[、。]$/, '');
-  return { title: s && s + until, date, time, kind: time && !due ? 'event' : 'due' };
+  return { title: s, date, time, end, kind: end || time && !due ? 'event' : 'due' };
 }
 
 // 前に合わせた時点（base）と比べて、自分（mine）と相手（theirs）の変えた所だけを合わせる。
 // 同じ項目を両方で変えたときは自分のほう。片方が消し、もう片方が直していたら残す。
-const FIELDS = ['title', 'date', 'time', 'kind', 'done'];
+const FIELDS = ['title', 'date', 'time', 'end', 'kind', 'done'];
 const same = (a, b) => FIELDS.every(k => (a[k] ?? null) === (b[k] ?? null));
 function merge(base, mine, theirs) {
   const map = l => new Map(l.map(x => [x.id, x])), B = map(base), A = map(mine), T = map(theirs), out = [];
