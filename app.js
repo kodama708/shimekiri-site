@@ -89,9 +89,11 @@ function showState() {
 
 /* ---------- 画面 ---------- */
 let tab = 't', ym = [new Date().getFullYear(), new Date().getMonth()], sel = T(), skip = 0, cur = null, shown = T();
+// 終わりが空の予定は、同じ日の次の予定が始まったら引っ込める（カレンダーには残る）
+const passed = (x, h) => !!x.time && items.some(y => y.kind === 'event' && y.date === x.date && y.time > x.time && y.time <= h);
 function queue() {
   const t = T(), n = new Date(), h = P(n.getHours()) + ':' + P(n.getMinutes());
-  const live = items.filter(x => !x.done && x.date && (x.kind === 'due' || x.date > t || x.date === t && (!x.end || over(x) || x.end >= h))).sort(cmp);
+  const live = items.filter(x => !x.done && x.date && (x.kind === 'due' || x.date > t || x.date === t && (x.end ? over(x) || x.end >= h : !passed(x, h)))).sort(cmp);
   return { live, job: live.filter(x => x.kind === 'due' || x.date === t) };
 }
 function sheet(x) {
