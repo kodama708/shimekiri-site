@@ -123,6 +123,7 @@ function draw() {
   $('grid').innerHTML = h; $('dayname').textContent = md(sel);
   $('list').innerHTML = items.filter(x => x.date === sel).sort(cmp).map(row).join('') || '<p>この日は何もありません</p>';
   $('app').className = tab; $('tabT').setAttribute('aria-pressed', tab === 't'); $('tabC').setAttribute('aria-pressed', tab === 'c');
+  if ($('view').open) fillView();
   showState();
 }
 let undoFn, tid;
@@ -134,6 +135,21 @@ function finish(id) {
   setDone(id, true); $('pad').append(o); setTimeout(() => o.remove(), 700);
   toast('終わりました', () => setDone(id, false));
 }
+
+/* ---------- 予定を見る ---------- */
+let vid = null;
+function fillView() {
+  const x = find(vid); if (!x) { $('view').close(); return; }
+  const line = (k, v) => v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : '';
+  $('vt').textContent = x.title;
+  $('vr').textContent = x.done ? '済み' : x.date ? (x.kind === 'due' ? '締切・' : '') + rest(left(x.date)) : '日付なし';
+  $('vl').innerHTML = line('日付', x.date && day(x.date).getFullYear() + '年 ' + md(x.date)) + line(x.kind === 'due' ? '何時まで' : '時刻', hm(x)) + line('場所', x.place) + line('メモ', x.memo);
+  $('vd').textContent = x.done ? 'まだにする' : '終わった';
+}
+function openView(x) { vid = x.id; fillView(); $('und').close(); $('view').showModal(); $('vt').focus(); }
+$('vc').onclick = () => $('view').close();
+$('ve').onclick = () => { const x = find(vid); $('view').close(); if (x) openForm(x); };
+$('vd').onclick = () => { const x = find(vid), id = vid; $('view').close(); if (!x) return; const v = !x.done; setDone(id, v); toast(v ? '終わりました' : 'まだに戻しました', () => setDone(id, !v)); };
 
 /* ---------- 記録する ---------- */
 let ed = null, kind = 'due', touched = {};            // ed＝開いた時点の写し
@@ -191,10 +207,10 @@ $('mic').onclick = () => {
 };
 
 /* ---------- ボタン ---------- */
-const pick = e => { const b = e.target.closest('[data-id]'), x = b && find(b.dataset.id); if (x) openForm(x); };
-$('pad').onclick = e => { const a = e.target.dataset.a; if (a === 'done' && cur) finish(cur.id); if (a === 'skip') { skip++; draw(); } };
+const pick = e => { const b = e.target.closest('[data-id]'), x = b && find(b.dataset.id); if (x) openView(x); };
+$('pad').onclick = e => { const a = e.target.dataset.a; if (cur && e.target.closest('.job')) return openView(cur); if (a === 'done' && cur) finish(cur.id); if (a === 'skip') { skip++; draw(); } };
 $('next').onclick = e => { const g = e.target.closest('[data-day]'); if (g) { sel = g.dataset.day; const d = day(sel); ym = [d.getFullYear(), d.getMonth()]; tab = 'c'; draw(); return; } if (e.target.closest('[data-un]')) $('und').showModal(); else pick(e); }; $('list').onclick = $('unl').onclick = pick;
-for (const i of ['und', 'menu']) $(i).onclick = e => { if (e.target === $(i)) $(i).close(); };
+for (const i of ['und', 'menu', 'view']) $(i).onclick = e => { if (e.target === $(i)) $(i).close(); };
 $('grid').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { sel = b.dataset.d; draw(); } };
 const mv = k => { const d = new Date(ym[0], ym[1] + k, 1); ym = [d.getFullYear(), d.getMonth()]; draw(); }; $('prev').onclick = () => mv(-1); $('nxt').onclick = () => mv(1);
 $('addday').onclick = () => openForm(null, sel); $('add').onclick = () => openForm();
