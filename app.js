@@ -148,7 +148,7 @@ function fillView() {
 }
 function openView(x) { vid = x.id; fillView(); $('und').close(); $('view').showModal(); $('vt').focus(); }
 $('vc').onclick = () => $('view').close();
-$('vl').onclick = e => { if (e.target.id !== 'vp') return; const x = find(vid); $('view').close(); if (x) { openForm(x); $('more').open = true; $('fp').focus(); } };
+$('vl').onclick = e => { if (e.target.id !== 'vp') return; const x = find(vid); $('view').close(); if (x) { openForm(x); $('more').open = true; $('fp').focus({ preventScroll: true }); $('fp').scrollIntoView({ block: 'center' }); } };
 $('ve').onclick = () => { const x = find(vid); $('view').close(); if (x) openForm(x); };
 $('vd').onclick = () => { const x = find(vid), id = vid; $('view').close(); if (!x) return; const v = !x.done; setDone(id, v); toast(v ? '終わりました' : 'まだに戻しました', () => setDone(id, !v)); };
 
