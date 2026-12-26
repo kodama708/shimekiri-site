@@ -143,11 +143,12 @@ function fillView() {
   const line = (k, v) => v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : '';
   $('vt').textContent = x.title;
   $('vr').textContent = x.done ? '済み' : x.date ? (x.kind === 'due' ? '締切・' : '') + rest(left(x.date)) : '日付なし';
-  $('vl').innerHTML = line('日付', x.date && day(x.date).getFullYear() + '年 ' + md(x.date)) + line(x.kind === 'due' ? '何時まで' : '時刻', hm(x)) + line('場所', x.place) + line('メモ', x.memo);
+  $('vl').innerHTML = line('日付', x.date && day(x.date).getFullYear() + '年 ' + md(x.date)) + line(x.kind === 'due' ? '何時まで' : '時刻', hm(x)) + (line('場所', x.place) || '<dt>場所</dt><dd><button type="button" id="vp">＋ 場所を入れる</button></dd>') + line('メモ', x.memo);
   $('vd').textContent = x.done ? 'まだにする' : '終わった';
 }
 function openView(x) { vid = x.id; fillView(); $('und').close(); $('view').showModal(); $('vt').focus(); }
 $('vc').onclick = () => $('view').close();
+$('vl').onclick = e => { if (e.target.id !== 'vp') return; const x = find(vid); $('view').close(); if (x) { openForm(x); $('more').open = true; $('fp').focus(); } };
 $('ve').onclick = () => { const x = find(vid); $('view').close(); if (x) openForm(x); };
 $('vd').onclick = () => { const x = find(vid), id = vid; $('view').close(); if (!x) return; const v = !x.done; setDone(id, v); toast(v ? '終わりました' : 'まだに戻しました', () => setDone(id, !v)); };
 
