@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>日めくり予定帳</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.github.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="日めくり">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-180.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:light dark;--wall:light-dark(#f5c63c,#33290c);--paper:light-dark(#fff,#23211c);--under:light-dark(#e9e4d8,#171510);--ink:light-dark(#1d1b16,#f3efe4);--soft:light-dark(#645f52,#b5ae9d);--line:light-dark(#ddd7c8,#423e34);--red:light-dark(#c8202f,#ff7a7d);--blue:light-dark(#1d55b0,#86b4ff);--green:light-dark(#0b6a4b,#6fd0a6);--btn:#c8202f}
+:root{--tp:16px}@media(display-mode:standalone){:root{--tp:36px}}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:var(--wall)}
+body{color:var(--ink);font:500 16px/1.5 "Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;min-height:44px;padding:0 14px;border-radius:8px}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+h1,h2,p{margin:0}[hidden]{display:none!important}
+.go{background:var(--btn);color:#fff;font-weight:900}.d0{color:var(--red)}.d6{color:var(--blue)}
+.num{font-family:"Abril Fatface",Georgia,serif;font-weight:400}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+#app{height:100%;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);max-width:1180px;margin:auto;padding:calc(env(safe-area-inset-top) + var(--tp)) max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));gap:10px}
+#head{display:flex;justify-content:space-between;align-items:center;grid-column:1/-1;margin:-6px 0 -4px}#head button{padding:0 4px;font-size:15px;font-weight:700}#ham{width:48px;font-size:24px!important;line-height:1}#st.bad{color:light-dark(#8f0f1c,#ff9a9c);text-decoration:underline}
+#today,#cal{grid-area:2/1;display:flex;flex-direction:column;gap:12px;min-height:0}
+#pad{position:relative;flex:1;min-height:0;padding-bottom:9px}
+#pad::before,#pad::after{content:"";position:absolute;inset:20px 5px 0;background:var(--under);border-radius:0 0 4px 4px;box-shadow:0 5px 0 #0002}
+#pad::after{inset:20px 2px 5px;box-shadow:none;border-bottom:1px solid var(--line)}
+.sheet{position:absolute;inset:0 0 9px;z-index:1;background:var(--paper);border-radius:4px;display:flex;flex-direction:column;align-items:center;text-align:center;overflow:hidden;transform-origin:0 0}
+.bar{align-self:stretch;flex:none;height:26px;background:var(--btn);display:flex;justify-content:space-evenly;align-items:center}
+.bar i{width:9px;height:9px;border-radius:50%;background:#7d0f1a}
+.top{align-self:stretch;display:flex;justify-content:space-between;padding:8px 18px 0;font-weight:700}
+.big{font-size:clamp(84px,21vh,210px);line-height:1;color:var(--green)}.big.d0{color:var(--red)}.big.d6{color:var(--blue)}
+.wd{font-weight:900;font-size:20px;line-height:1.3}
+.job{flex:1;min-height:0;align-self:stretch;margin:clamp(6px,1.6vh,16px) 18px 0;border-top:2px solid var(--ink);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;overflow:hidden}
+.job h1{font-size:clamp(23px,3.7vh,36px);line-height:1.25;font-weight:900;text-wrap:balance;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.job b{color:var(--red);font-size:19px;font-weight:900}
+.act{align-self:stretch;flex:none;display:flex;gap:10px;padding:10px 18px 16px}.act button{border:2px solid var(--ink);font-weight:700}.act .ok{flex:1;background:var(--ink);color:var(--paper);font-weight:900}
+.off{z-index:3;pointer-events:none;animation:tear .65s ease-in forwards}@keyframes tear{25%{transform:rotate(5deg)}to{transform:translate(30%,115vh) rotate(38deg)}}
+.rows{flex:none;background:var(--paper);border-radius:4px;overflow:hidden}
+.row{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:8px;align-items:center;width:100%;text-align:start;border-radius:0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
+.row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row time,.row small{font-size:14px;color:var(--soft)}.row.done span{text-decoration:line-through;color:var(--soft)}
+.job>*{flex:none}
+@media(max-height:720px){.big{font-size:88px}.sheet .top{padding-top:4px}#next .row:nth-child(2):not([data-un]){display:none}.act{padding-bottom:12px}}
+</style>
+<div id="app">
+<div id="head"><button id="st" aria-live="polite"></button><button id="ham" aria-label="メニュー">≡</button></div>
+<section id="today" aria-label="今日">
+ <div id="pad"></div>
+ <div class="rows" id="next"></div>
+</section>
+
+<style>
+#wall{flex:none;background:var(--paper);border-radius:4px;overflow:hidden;padding-bottom:6px}
+#wall header{display:flex;align-items:center;justify-content:space-between;padding:2px 6px}#wall h2{font-size:19px;font-weight:900}#wall h2 .num{font-size:34px;line-height:1.2;margin-inline:4px}
+#wall header button{font-size:22px;width:48px}
+.g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:0 6px}.g>span{text-align:center;font-size:13px;font-weight:700}
+.g button{height:clamp(44px,7.6vh,84px);padding:2px;border-radius:0;border-top:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:2px;overflow:hidden}
+.g button .num{font-size:18px;line-height:26px;width:28px;border-radius:50%}.g .now .num{background:var(--btn);color:#fff}.g .sel{background:light-dark(#fdeeb9,#4b3f17)}
+.m{display:flex;gap:3px;flex-wrap:wrap;justify-content:center}.m i{width:8px;height:8px;border-radius:50%;background:var(--blue);font-style:normal}.m i.due{background:var(--btn);border-radius:1px}.m i.done{opacity:.35}
+#day{flex:1;min-height:0;background:var(--paper);border-radius:4px;display:flex;flex-direction:column}
+#day header{display:flex;justify-content:space-between;align-items:center;padding:4px 4px 0 14px;font-weight:900}#day header button{color:var(--red);font-weight:700}
+#list{overflow-y:auto;flex:1}#list p{padding:8px 14px;color:var(--soft)}
+nav{grid-row:3;display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:10px}nav button{height:54px;font-weight:700;background:var(--paper);padding:0 4px}nav [aria-pressed=true]{background:var(--ink);color:var(--paper)}nav .go{background:var(--btn);font-size:18px}
+#app.t #cal,#app.c #today{display:none}
+@media(min-width:760px){#app{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:14px 20px}#app.t #cal,#app.c #today{display:flex}#cal{grid-area:2/2}nav{grid-area:3/1/4/3;grid-template-columns:1fr}nav button:not(.go){display:none}
+.m{display:block;width:100%;padding:0 2px}.m i{display:block;width:auto;height:auto;border-radius:2px!important;font-size:13px;line-height:17px;color:#fff;background:#1d55b0;padding:0 3px;margin-bottom:2px;white-space:nowrap;overflow:hidden}.m i::before{content:attr(data-t)}.g button{height:clamp(52px,9.4vh,96px)}}
+</style>
+<section id="cal" aria-label="カレンダー">
+ <div id="wall"><div class="bar"><i></i><i></i><i></i><i></i><i></i></div>
+ <header><button id="prev" aria-label="前の月">‹</button><h2 id="mon"></h2><button id="nxt" aria-label="次の月">›</button></header>
+ <div class="g" id="grid"></div></div>
+ <div id="day"><header><span id="dayname"></span><button id="addday">この日に足す</button></header><div id="list"></div></div>
+</section>
+<nav><button id="tabT">今日</button><button id="tabC">カレンダー</button><button id="add" class="go">記録する</button></nav>
+</div>
+
+<style>
+dialog{border:0;padding:0;color:var(--ink);background:var(--paper);width:min(100%,560px);max-width:none;margin:auto auto 0;border-radius:14px 14px 0 0;max-height:92%}
+dialog::backdrop{background:#0008}@media(min-width:760px){dialog{margin:auto;border-radius:10px}}
+form{padding:16px 18px max(18px,env(safe-area-inset-bottom));display:grid;gap:12px}
+form h2,#un h2{font-size:18px;font-weight:900}
+#txt{width:100%;height:58px;font-size:20px;font-weight:700;border:2px solid var(--ink);border-radius:8px;padding:0 12px;background:transparent}
+#mic{height:64px;background:var(--btn);color:#fff;font-size:20px;font-weight:900}#mic.on{background:var(--ink);color:var(--paper)}#ms{font-size:14px;color:var(--red)}#ms:empty{display:none}#dt{outline:0}
+#slip{background:light-dark(#fdeeb9,#4b3f17);border-radius:8px;padding:10px 14px;min-height:74px}#slip b{display:block;font-size:20px;font-weight:900}
+.fix{display:grid;grid-template-columns:1.3fr 1fr;gap:10px}.fix label{font-size:14px;color:var(--soft)}.fix input{display:block;width:100%;height:46px;font-size:16px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:0 10px}
+.seg{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:8px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--paper);font-weight:700}
+.end{display:flex;gap:10px}.end .go{flex:1;height:52px;font-size:18px}.end button{border:1px solid var(--line);padding:0 10px;white-space:nowrap}#key{width:100%;height:50px;font-size:16px;border:1px solid var(--ink);border-radius:8px;padding:0 12px;background:transparent}#km:not(:empty){font-weight:700}
+#toast{position:fixed;z-index:5;left:50%;translate:-50%;bottom:calc(84px + env(safe-area-inset-bottom));background:#1d1b16;color:#fff;border-radius:8px;padding:0 4px 0 16px;display:flex;align-items:center;gap:6px;white-space:nowrap}#toast button{color:#ffd95e;font-weight:900}
+#un{padding:16px 0 18px}#un h2{padding:0 18px 8px}#unl{max-height:50vh;overflow:auto}
+</style>
+<dialog id="dlg" aria-labelledby="dt"><form id="f">
+ <h2 id="dt" tabindex="-1">記録する</h2>
+ <input id="txt" autocomplete="off" placeholder="来週金曜 レポート" aria-label="予定や締切">
+ <button type="button" id="mic">話す</button><p id="ms" role="status"></p>
+ <div id="slip" aria-live="polite"></div>
+ <div class="fix"><label>日付<input id="fd" type="date"></label><label>時刻<input id="ft" type="time"></label>
+ <div class="seg"><button type="button" id="kd">締切</button><button type="button" id="ke">予定</button></div></div>
+ <div class="end"><button type="button" id="del">消す</button><button type="button" id="back">まだにする</button><button type="button" id="no">やめる</button><button class="go" id="save">保存する</button></div>
+</form></dialog>
+<dialog id="und"><div id="un"><h2>日付が決まっていないもの</h2><div id="unl"></div></div></dialog>
+<dialog id="menu" aria-labelledby="mt"><form id="kf" autocomplete="off">
+ <h2 id="mt">箱とのつながり</h2><p id="kst"></p>
+ <label for="key">この端末用の鍵</label><input id="key" type="password" autocomplete="off" placeholder="github_pat_ から始まる文字">
+ <p id="km" role="status"></p>
+ <div class="end"><button type="button" id="mc">閉じる</button><button type="button" id="now">今すぐ合わせる</button><button class="go" id="kb">つなぐ</button></div>
+ <button type="button" id="cut">この端末から鍵を外す</button>
+</form></dialog>
+<div id="toast" role="status" hidden><span id="tm"></span><button id="undo">元に戻す</button></div>
+
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body></html>

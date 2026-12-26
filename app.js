@@ -1,0 +1,211 @@
+// 画面・端末への保存・箱（GitHub）とのやりとり
+const API = 'https://api.github.com/repos/kodama708/shimekiri-data', FILE = 'shimekiri.json';
+const LS = 'shimekiri-v1', LK = 'shimekiri-key';
+const $ = i => document.getElementById(i);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
+const T = () => iso(new Date()), left = d => Math.round((day(d) - day(T())) / 864e5);
+const md = d => { const x = day(d); return x.getMonth() + 1 + '/' + x.getDate() + '（' + W[x.getDay()] + '）'; };
+const rest = n => n < 0 ? -n + '日すぎています' : n === 0 ? '今日' : n === 1 ? '明日' : 'あと' + n + '日';
+const cmp = (a, b) => ((a.date || '9') + (a.time || '99')).localeCompare((b.date || '9') + (b.time || '99'));
+const newId = () => Date.now().toString(36) + '-' + [...crypto.getRandomValues(new Uint8Array(4))].map(n => n.toString(36)).join('');
+
+/* ---------- 端末への保存 ---------- */
+let items = [], base = [], broken = false;          // base＝前に箱と合わせた時点の中身
+function load() {
+  let raw;
+  try { raw = localStorage.getItem(LS); } catch (e) { broken = true; return; }
+  if (!raw) return;
+  try { const d = JSON.parse(raw); if (!Array.isArray(d.items) || !Array.isArray(d.base)) throw 0; items = d.items; base = d.base; }
+  catch (e) { broken = true; }                       // 読めないときは「0件」とみなして上書きしない
+}
+function store() {
+  if (broken) return false;
+  try { localStorage.setItem(LS, JSON.stringify({ items, base })); return true; }
+  catch (e) { toast('端末に保存できませんでした'); return false; }
+}
+const getKey = () => { try { return localStorage.getItem(LK) || ''; } catch (e) { return ''; } };
+const pending = () => { const m = new Map(base.map(x => [x.id, x])); return items.filter(x => !m.has(x.id) || !same(x, m.get(x.id))).length + base.filter(b => !items.some(x => x.id === b.id)).length; };
+function changed() { store(); draw(); syncSoon(400); }
+
+/* ---------- 箱とのやりとり ---------- */
+class Stop extends Error {}
+const b64 = s => { let o = ''; for (const c of new TextEncoder().encode(s)) o += String.fromCharCode(c); return btoa(o); };
+const unb64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt()));
+async function api(path, key, opt = {}) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 20000);
+  try { return await fetch(API + path, { cache: 'no-store', signal: c.signal, ...opt, headers: { Authorization: 'Bearer ' + key, Accept: 'application/vnd.github+json' } }); }
+  finally { clearTimeout(t); }
+}
+function refuse(r) {
+  if (r.status === 401) throw new Stop('鍵が違うか、期限が切れています');
+  if (r.status === 403 && r.headers.get('x-ratelimit-remaining') === '0') throw new Error('混み合っています');
+  if (r.status === 403 || r.status === 404) throw new Stop('この鍵では箱を開けないか、書き込めません');
+  throw new Error('GitHub の返事がおかしいです（' + r.status + '）');
+}
+async function checkKey(key) { const r = await api('', key); if (!r.ok) refuse(r); }
+async function pull(key) {
+  const r = await api('/contents/' + FILE, key);
+  if (r.status === 404) { await checkKey(key); return { sha: null, list: null }; } // 箱は開ける＝ファイルがまだない
+  if (!r.ok) refuse(r);
+  const j = await r.json(); let text;
+  if (j.encoding === 'base64' && j.content) text = unb64(j.content);
+  else { const q = await api('/git/blobs/' + j.sha, key); if (!q.ok) refuse(q); text = unb64((await q.json()).content); } // 1MB を超えたとき
+  let d; try { d = JSON.parse(text); } catch (e) {}
+  if (!d || !Array.isArray(d.items) || d.items.some(x => !x || !x.id)) throw new Stop('箱の中身が読めません。上書きしないよう止めています');
+  return { sha: j.sha, list: d.items };
+}
+let state = 'idle', why = '', busy = null, timer = null;
+function syncSoon(ms) { clearTimeout(timer); timer = setTimeout(sync, ms); }
+function sync() { return busy = busy ? busy.then(run) : run().finally(() => { busy = null; }); }
+async function run() {
+  const key = getKey(); if (!key || broken) { showState(); return; }
+  if (!navigator.onLine) { state = 'off'; showState(); return; }
+  state = 'busy'; showState();
+  try {
+    for (let i = 0; ; i++) {
+      const { sha, list } = await pull(key), snap = items.map(x => ({ ...x }));
+      const now = merge(base, snap, list || base);   // ファイルが消えていても、全部消したとはみなさない
+      if (!list || !sameList(now, list)) {
+        const r = await api('/contents/' + FILE, key, { method: 'PUT', body: JSON.stringify({ message: '予定を書く', content: b64(JSON.stringify({ version: 1, items: now }, null, 1) + '\n'), ...(sha ? { sha } : {}) }) });
+        if ((r.status === 409 || r.status === 422) && i < 4) { await new Promise(f => setTimeout(f, 300 + Math.random() * 700)); continue; } // 同時に書いた→読み直す
+        if (!r.ok) refuse(r);
+      }
+      items = merge(snap, items, now); base = now;    // 送っている間に書いた分も残す
+      store(); break;
+    }
+    state = 'ok';
+  } catch (e) { state = e instanceof Stop ? 'stop' : 'off'; why = e instanceof Stop ? e.message : ''; }
+  draw(); if (state === 'ok' && pending()) syncSoon(500);
+}
+function showState() {
+  const n = pending(), k = getKey(), u = n ? '未送信 ' + n + '件' : '';
+  const m = broken ? '端末の記録が読めません' : !k ? 'この端末の中だけに保存中' : state === 'stop' ? '止まっています' + (u && '・' + u) : u ? u : state === 'busy' ? '確認中' : state === 'off' ? 'つながっていません' : '保存OK';
+  $('st').textContent = m; $('st').className = broken || state === 'stop' ? 'bad' : '';
+  $('kst').textContent = broken ? '端末の中の記録が読めないため、上書きしないよう保存を止めています。この画面を Claude に見せてください。' : !k ? 'まだ箱につながっていません。鍵を入れると、スマホとパソコンで同じ予定が見られます。' : state === 'stop' ? why + '。書いたものは端末の中に残っています。' : n ? 'まだ箱に届いていないものが ' + n + '件あります。つながったら自動で送ります。' : '箱につながっています。';
+  $('cut').hidden = $('now').hidden = !k;
+}
+
+/* ---------- 画面 ---------- */
+let tab = 't', ym = [new Date().getFullYear(), new Date().getMonth()], sel = T(), skip = 0, cur = null, shown = T();
+function queue() {
+  const t = T(), n = new Date(), h = P(n.getHours()) + ':' + P(n.getMinutes());
+  const live = items.filter(x => !x.done && x.date && (x.kind === 'due' || x.date > t || x.date === t && (!x.time || x.time >= h))).sort(cmp);
+  return { live, job: live.filter(x => x.kind === 'due' || x.date === t) };
+}
+function sheet(x) {
+  const n = new Date(), w = n.getDay(), c = 'd' + w, none = !items.length;
+  return `<div class="sheet"><div class="bar"><i></i><i></i></div><div class="top"><span>${n.getFullYear()}年</span><span>${n.getMonth() + 1}月</span></div><div class="big num ${c}">${n.getDate()}</div><div class="wd ${c}">${W[w]}曜日</div>
+<div class="job">${x ? `<h1>${esc(x.title)}</h1><b>${rest(left(x.date))}</b><span>${md(x.date)}${x.time ? ' ' + x.time : ''}${x.kind === 'due' ? ' まで' : ''}</span>` : none ? '<h1>まだ何もありません</h1><span>「記録する」から、最初の1つをどうぞ</span>' : '<h1>今やることはありません</h1><span>ゆっくりしてください</span>'}</div>
+<div class="act">${x ? '<button data-a="skip">ほかを見る</button><button class="ok" data-a="done">終わった</button>' : ''}</div></div>`;
+}
+const row = x => `<button class="row ${x.done ? 'done' : ''}" data-id="${esc(x.id)}"><time>${x.date ? md(x.date) : '日付なし'}</time><span>${esc(x.title)}</span><small>${x.done ? '済み' : x.time || (x.kind === 'due' ? (x.date ? rest(left(x.date)) : '') : '予定')}</small></button>`;
+function draw() {
+  const q = queue(); skip = q.job.length ? skip % q.job.length : 0; cur = q.job[skip] || null;
+  const old = $('pad').querySelector('.sheet:not(.off)'), h0 = sheet(cur);
+  if (!old || $('pad').dataset.h !== h0) { if (old) old.remove(); $('pad').insertAdjacentHTML('afterbegin', h0); $('pad').dataset.h = h0; }
+  const un = items.filter(x => !x.done && !x.date);
+  $('next').innerHTML = q.live.filter(x => x !== cur).slice(0, 2).map(row).join('') + (un.length ? `<button class="row" data-un><time>日付なし</time><span>${un.length}件あります</span><small>見る</small></button>` : '');
+  $('unl').innerHTML = un.map(row).join('') || '<p>ありません</p>';
+  const [y, m] = ym, f = new Date(y, m, 1).getDay(), N = new Date(y, m + 1, 0).getDate();
+  $('mon').innerHTML = `${y}年<span class="num">${m + 1}</span>月`;
+  let h = [...W].map((c, i) => `<span class="d${i}">${c}</span>`).join('') + '<span></span>'.repeat(f);
+  for (let d = 1; d <= N; d++) {
+    const k = iso(new Date(y, m, d)), it = items.filter(x => x.date === k).sort(cmp);
+    h += `<button data-d="${k}" class="${k === T() ? 'now ' : ''}${k === sel ? 'sel' : ''}" aria-label="${m + 1}月${d}日 ${it.length}件"><span class="num d${(f + d - 1) % 7}">${d}</span><span class="m">${it.slice(0, 3).map(x => `<i class="${x.kind === 'due' ? 'due' : 'event'} ${x.done ? 'done' : ''}" data-t="${esc(x.title)}"></i>`).join('')}</span></button>`;
+  }
+  $('grid').innerHTML = h; $('dayname').textContent = md(sel);
+  $('list').innerHTML = items.filter(x => x.date === sel).sort(cmp).map(row).join('') || '<p>この日は何もありません</p>';
+  $('app').className = tab; $('tabT').setAttribute('aria-pressed', tab === 't'); $('tabC').setAttribute('aria-pressed', tab === 'c');
+  showState();
+}
+let undoFn, tid;
+function toast(m, fn) { $('tm').textContent = m; undoFn = fn; $('undo').hidden = !fn; $('toast').hidden = false; clearTimeout(tid); tid = setTimeout(() => $('toast').hidden = true, 6000); }
+const find = id => items.find(x => x.id === id);
+function setDone(id, v) { const x = find(id); if (x) x.done = v; changed(); }
+function finish(id) {
+  const o = $('pad').querySelector('.sheet:not(.off)').cloneNode(true); o.classList.add('off'); o.inert = true;
+  setDone(id, true); $('pad').append(o); setTimeout(() => o.remove(), 700);
+  toast('終わりました', () => setDone(id, false));
+}
+
+/* ---------- 記録する ---------- */
+let ed = null, kind = 'due', touched = {};            // ed＝開いた時点の写し
+const title = () => ed ? $('txt').value.trim() : parse($('txt').value).title;
+function slip() {
+  const t = title(), d = $('fd').value, h = $('ft').value;
+  $('slip').innerHTML = !$('txt').value.trim() ? 'ここに、読み取った日付と内容が出ます' : `<b>${esc(t || '（内容がまだありません）')}</b>${d ? md(d) + (h ? ' ' + h : '') + (kind === 'due' ? ' まで' : '') + '・' + rest(left(d)) : '日付が読み取れません。このまま「日付なし」でも残せます'}`;
+  $('kd').setAttribute('aria-pressed', kind === 'due'); $('ke').setAttribute('aria-pressed', kind === 'event');
+}
+function read() { if (!ed) { const p = parse($('txt').value); if (!touched.d) $('fd').value = p.date || ''; if (!touched.t) $('ft').value = p.time || ''; if (!touched.k) kind = p.kind; } slip(); }
+function openForm(x, d) {
+  ed = x ? { ...x } : null; touched = d ? { d: 1 } : {}; kind = x ? x.kind : 'due';
+  $('txt').value = x ? x.title : ''; $('fd').value = x ? x.date || '' : d || ''; $('ft').value = x && x.time || '';
+  $('dt').textContent = x ? '直す' : '記録する'; $('del').hidden = !x; $('back').hidden = !(x && x.done); $('save').textContent = x ? '直して保存' : '保存する'; $('ms').textContent = '';
+  slip(); $('und').close(); $('dlg').showModal();
+  if (!x && matchMedia('(hover:hover)').matches) $('txt').focus(); else $('dt').focus();
+}
+$('f').onsubmit = e => {
+  e.preventDefault(); stopMic();
+  const t = title(); if (!t) { $('slip').textContent = '何をするかを書いてください'; $('txt').focus(); return; }
+  const v = { title: t, date: $('fd').value || null, time: $('ft').value || null, kind };
+  if (ed) {
+    let x = find(ed.id); if (!x) { x = { ...ed }; items.push(x); }
+    for (const k in v) if (v[k] !== (ed[k] ?? null)) x[k] = v[k];  // 変えた項目だけ
+  } else items.push({ id: newId(), ...v, done: false });
+  if (v.date) { sel = v.date; const d = day(v.date); ym = [d.getFullYear(), d.getMonth()]; }
+  $('dlg').close(); changed(); toast(v.date ? md(v.date) + ' に入れました' : '日付なしで残しました');
+};
+$('del').onclick = () => { const x = find(ed.id) || ed; items = items.filter(i => i.id !== x.id); $('dlg').close(); changed(); toast('消しました', () => { if (!find(x.id)) items.push(x); changed(); }); };
+$('back').onclick = () => { $('dlg').close(); setDone(ed.id, false); };
+$('txt').oninput = read; $('fd').oninput = () => { touched.d = 1; slip(); }; $('ft').oninput = () => { touched.t = 1; slip(); };
+$('kd').onclick = () => { touched.k = 1; kind = 'due'; slip(); }; $('ke').onclick = () => { touched.k = 1; kind = 'event'; slip(); };
+$('no').onclick = () => $('dlg').close(); $('dlg').onclose = stopMic;
+
+/* ---------- 話す ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let mic = null, mt;
+const MW = { 'not-allowed': 'マイクが許可されていません', 'service-not-allowed': 'この開き方では使えません', 'no-speech': '声が聞こえませんでした', 'audio-capture': 'マイクが見つかりません', network: '電波がないと使えません' };
+function micOff() { clearTimeout(mt); mic = null; $('mic').className = ''; $('mic').textContent = '話す'; }
+function stopMic() { if (mic) { const x = mic; micOff(); try { x.abort(); } catch (e) {} } }
+if (!SR) $('mic').hidden = true;
+$('mic').onclick = () => {
+  if (mic) { mic.stop(); return; }
+  const x = mic = new SR(), before = ed ? $('txt').value.trim() : ''; let got = false;
+  x.lang = 'ja-JP'; x.interimResults = true; $('ms').textContent = '';
+  if (!ed) touched = touched.d && sel === $('fd').value ? { d: 1 } : {};
+  x.onresult = e => { if (mic !== x) return; got = true; $('txt').value = (before ? before + ' ' : '') + [...e.results].map(a => a[0].transcript).join('').replace(/。$/, ''); read(); };
+  x.onerror = e => { if (mic === x && e.error !== 'aborted') $('ms').textContent = (MW[e.error] || 'うまく聞き取れませんでした') + '。キーボードのマイクでも話せます'; };
+  x.onend = () => { if (mic === x) { micOff(); if (!got && !$('ms').textContent) $('ms').textContent = '何も聞き取れませんでした'; } };
+  $('mic').className = 'on'; $('mic').textContent = '聞いています（押すと終わり）';
+  try { x.start(); } catch (e) { micOff(); $('ms').textContent = '始められませんでした。キーボードのマイクでも話せます'; return; }
+  mt = setTimeout(() => { if (mic === x) stopMic(); }, 30000);
+};
+
+/* ---------- ボタン ---------- */
+const pick = e => { const b = e.target.closest('[data-id]'), x = b && find(b.dataset.id); if (x) openForm(x); };
+$('pad').onclick = e => { const a = e.target.dataset.a; if (a === 'done' && cur) finish(cur.id); if (a === 'skip') { skip++; draw(); } };
+$('next').onclick = e => { if (e.target.closest('[data-un]')) $('und').showModal(); else pick(e); }; $('list').onclick = $('unl').onclick = pick;
+for (const i of ['und', 'menu']) $(i).onclick = e => { if (e.target === $(i)) $(i).close(); };
+$('grid').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { sel = b.dataset.d; draw(); } };
+const mv = k => { const d = new Date(ym[0], ym[1] + k, 1); ym = [d.getFullYear(), d.getMonth()]; draw(); }; $('prev').onclick = () => mv(-1); $('nxt').onclick = () => mv(1);
+$('addday').onclick = () => openForm(null, sel); $('add').onclick = () => openForm();
+$('tabT').onclick = () => { tab = 't'; draw(); }; $('tabC').onclick = () => { tab = 'c'; draw(); };
+$('undo').onclick = () => { $('toast').hidden = true; const f = undoFn; undoFn = null; if (f) f(); };
+$('ham').onclick = $('st').onclick = () => { showState(); $('km').textContent = ''; $('menu').showModal(); };
+$('mc').onclick = () => $('menu').close(); $('now').onclick = () => { state = 'busy'; sync(); };
+$('cut').onclick = () => { const n = pending(); if (n && $('cut').dataset.sure !== '1') { $('cut').dataset.sure = '1'; $('km').textContent = '未送信が ' + n + '件あります。外しても端末には残ります。もう一度押すと外します'; return; } $('cut').dataset.sure = ''; try { localStorage.removeItem(LK); } catch (e) {} state = 'idle'; showState(); $('km').textContent = '鍵を外しました'; };
+$('kf').onsubmit = async e => {
+  e.preventDefault(); const k = $('key').value.trim().replace(/^Bearer\s+/i, ''); if (!k) return;
+  if (!/^[\x21-\x7e]+$/.test(k)) { $('km').textContent = '鍵ではない文字が混ざっています'; return; }
+  $('km').textContent = '確かめています'; $('kb').disabled = true;
+  try { await checkKey(k); localStorage.setItem(LK, k); $('key').value = ''; $('km').textContent = ''; await sync(); $('km').textContent = state === 'ok' ? 'つながりました' : ''; }
+  catch (x) { $('km').textContent = x instanceof Stop ? x.message : 'つながりません。電波を確かめてください'; }
+  $('kb').disabled = false;
+};
+
+/* ---------- 始める ---------- */
+load(); draw(); sync();
+addEventListener('online', () => sync()); addEventListener('offline', () => { state = 'off'; showState(); });
+addEventListener('storage', e => { if (e.key === LS) { load(); draw(); } });  // 同じ端末の別の窓
+function wake() { if (document.hidden) return; if (shown !== T()) { shown = sel = T(); const n = new Date(); ym = [n.getFullYear(), n.getMonth()]; skip = 0; } draw(); sync(); }
+document.addEventListener('visibilitychange', wake); setInterval(wake, 60000);
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
