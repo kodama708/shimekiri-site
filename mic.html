@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>マイクの試し</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="マイク試し">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#f5c63c;color:#1d1b16}
+body{font:500 16px/1.6 "Hiragino Sans","Yu Gothic",sans-serif;display:flex;flex-direction:column;gap:16px;padding:calc(env(safe-area-inset-top) + 36px) 18px max(18px,env(safe-area-inset-bottom))}
+h1{font-size:22px;margin:0}
+#out{flex:1;min-height:0;overflow:auto;background:#fff;border-radius:6px;padding:16px;font-size:24px;font-weight:700}
+#st{background:#fff;border-radius:6px;padding:10px 16px;font-size:15px;white-space:pre-line}
+button{height:84px;border:0;border-radius:10px;background:#c8202f;color:#fff;font:900 22px/1 inherit;font-size:22px;font-weight:900}
+button.on{background:#1d1b16}
+button:focus-visible{outline:3px solid #1d55b0;outline-offset:3px}
+</style></head><body>
+<h1>マイクの試し</h1>
+<div id="out" aria-live="polite">ここに、話した言葉が出ます</div>
+<div id="st"></div>
+<button id="b" type="button">押して話す</button>
+<script>
+const $=i=>document.getElementById(i);
+const icon=matchMedia('(display-mode:standalone)').matches||navigator.standalone===true;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const st=m=>$('st').textContent='開き方：'+(icon?'ホーム画面のアイコン':'ブラウザ')+'\n結果：'+m;
+let r=null,got=false,failed=false,t;
+const why={'not-allowed':'マイクの許可がありません','service-not-allowed':'この開き方では音声の読み取りが使えません','no-speech':'声が聞こえませんでした','audio-capture':'マイクが見つかりません','network':'通信でつまずきました'};
+function idle(){clearTimeout(t);r=null;$('b').className='';$('b').textContent='押して話す'}
+st(SR?'まだ試していません':'この開き方には、音声を読み取る機能がありません');
+if(!SR)$('b').disabled=true;
+$('b').onclick=()=>{
+  if(r){r.stop();return}
+  got=failed=false;$('out').textContent='';
+  const x=r=new SR();x.lang='ja-JP';x.interimResults=true;x.continuous=false;
+  x.onstart=()=>st('聞いています');
+  x.onresult=e=>{$('out').textContent=[...e.results].map(a=>a[0].transcript).join('');got=true};
+  x.onerror=e=>{failed=true;st('だめでした。'+(why[e.error]||'')+'（'+e.error+'）')};
+  x.onend=()=>{if(r!==x)return;idle();if(!failed)st(got?'読み取れました':'何も読み取れずに終わりました')};
+  $('b').className='on';$('b').textContent='話し終わったら押す';st('始めています');
+  try{x.start()}catch(e){failed=true;idle();st('始められませんでした（'+e.name+'）');return}
+  t=setTimeout(()=>{if(r===x){failed=true;try{x.abort()}catch(e){}idle();st(got?'読み取れましたが、自動で終わりませんでした':'20秒たっても反応がありませんでした')}},20000);
+};
+</script></body></html>
