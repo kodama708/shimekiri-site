@@ -66,9 +66,21 @@ function parseWhen(raw, now) {
   return { title: s, date, time, end, kind: end || time && !due ? 'event' : 'due' };
 }
 
+// 予定の種類。名前、場所の順に言葉を見て決める。上にあるものほど先に当てはめ、どれにも無ければ「その他」
+const CATS = [
+  ['race', '競馬', /競馬|馬券|(?<![A-Za-z0-9])\d{1,2}R(?![A-Za-z0-9])|未勝利|新馬戦|ステークス|記念(?!日|写真|撮影)|ダービー|オークス|天皇賞|桜花賞|皐月賞|菊花賞|ジャパンカップ|WINS|ウインズ/i],
+  ['errand', '用事', /病院|歯医者|歯科|眼科|皮膚科|耳鼻科|内科|整形外科|クリニック|通院|健診|検診|健康診断|予防接種|ワクチン|美容院|美容室|散髪|床屋|役所|郵便局|銀行|免許|手続き|受け取り|受取|荷物|宅配|配達|修理|引っ?越し|クリーニング/],
+  ['play', 'おでかけ・遊び', /遊|旅行|デート|ごはん|ご飯|ランチ|ディナー|食事|飲み会|飲みに|焼肉|寿司|カフェ|映画|ライブ|コンサート|カラオケ|ボウリング|温泉|水族館|動物園|美術館|博物館|ディズニー|祭り|花火|初詣|忘年会|新年会|誕生日|買い物/],
+  ['univ', '大学・研究室', /大学|研究|ゼミ|授業|講義|実験|レポート|課題|試験|テスト|発表|輪講|勉強会|教授|先生|履修|学会|院試|補講|添削|打ち合わせ|ミーティング|号館/],
+  ['other', 'その他', /^/]
+];
+const guess = (title, place) => { for (const t of [title, place]) if (t) for (const [k, , re] of CATS) if (k !== 'other' && re.test(t.normalize('NFKC'))) return k; return 'other'; };
+const catOf = x => CATS.some(c => c[0] === x.cat) ? x.cat : guess(x.title, x.place); // 自分で選んだもの（cat）があれば、それを使う
+const catName = k => CATS.find(c => c[0] === k)[1];
+
 // 前に合わせた時点（base）と比べて、自分（mine）と相手（theirs）の変えた所だけを合わせる。
 // 同じ項目を両方で変えたときは自分のほう。片方が消し、もう片方が直していたら残す。
-const FIELDS = ['title', 'date', 'time', 'end', 'place', 'memo', 'kind', 'done'];
+const FIELDS = ['title', 'date', 'time', 'end', 'place', 'memo', 'kind', 'cat', 'done'];
 const same = (a, b) => FIELDS.every(k => (a[k] ?? null) === (b[k] ?? null));
 function merge(base, mine, theirs) {
   const map = l => new Map(l.map(x => [x.id, x])), B = map(base), A = map(mine), T = map(theirs), out = [];
@@ -86,4 +98,4 @@ function merge(base, mine, theirs) {
   return out;
 }
 const sameList = (a, b) => { const m = new Map(b.map(x => [x.id, x])); return a.length === b.length && a.every(x => m.has(x.id) && same(x, m.get(x.id))); };
-if (typeof module !== 'undefined') module.exports = { parse, merge, sameList, iso };
+if (typeof module !== 'undefined') module.exports = { parse, merge, sameList, iso, guess };

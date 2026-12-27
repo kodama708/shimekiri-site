@@ -102,7 +102,14 @@ function sheet(x, i, n1) { // x＝大きく出すもの、n1 件中の i 番め�
 <div class="job">${x ? `<h1>${esc(x.title)}</h1><b>${rest(left(x.date))}</b><span>${md(x.date)}${hm(x) ? ' ' + hm(x) : ''}${x.kind === 'due' ? ' まで' : ''}</span>${x.place ? `<span class="pl">場所：${esc(x.place)}</span>` : ''}${x.memo ? `<span class="me">${esc(x.memo)}</span>` : ''}` : none ? '<h1>まだ何もありません</h1><span>「記録する」から、最初の1つをどうぞ</span>' : '<h1>今やることはありません</h1><span>ゆっくりしてください</span>'}</div>
 <div class="act">${x ? (n1 > 1 ? '<button data-a="skip">ほかを見る</button>' : '') + '<button class="ok" data-a="done">終わった</button>' : ''}</div>`;
 }
-const row = x => `<button class="row ${x.done ? 'done' : ''}" data-id="${esc(x.id)}"><time>${x.date ? md(x.date) : '日付なし'}</time><span>${esc(x.title)}${x.place ? `<em>${esc(x.place)}</em>` : ''}</span><small>${x.done ? '済み' : hm(x) || (x.kind === 'due' ? (x.date ? rest(left(x.date)) : '') : '予定')}</small></button>`;
+const tag = x => x.kind === 'due' ? '<u class="due"></u>締切' : `<u class="${catOf(x)}"></u>${catName(catOf(x))}`;
+// カレンダーの印。スマホは同じ種類を1つにまとめ（.dup）、パソコンは名前を3件まで出す（.x）
+function dots(it) {
+  const seen = {}, k = x => x.kind === 'due' ? 'due' : catOf(x);
+  for (const x of it) if (!seen[k(x)] || seen[k(x)].done && !x.done) seen[k(x)] = x;
+  return it.map((x, i) => `<i class="${k(x)}${x.done ? ' done' : ''}${seen[k(x)] === x ? '' : ' dup'}${i > 2 ? ' x' : ''}" data-t="${esc(x.title)}"></i>`).join('');
+}
+const row = x => `<button class="row ${x.done ? 'done' : ''}" data-id="${esc(x.id)}"><time>${x.date ? tag(x) : '日付なし'}</time><span>${esc(x.title)}${x.place ? `<em>${esc(x.place)}</em>` : ''}</span><small>${x.done ? '済み' : hm(x) || (x.kind === 'due' ? (x.date ? rest(left(x.date)) : '') : '予定')}</small></button>`;
 // 「今日」の下の欄の締切1行。押すと、上の紙がその締切までめくれる
 const dueRow = x => { const n = left(x.date); return `<button class="row" data-due="${esc(x.id)}" aria-current="${x === cur}"><b class="${n <= 7 ? 'soon' : ''}">${n < 0 ? -n + '日すぎ' : rest(n)}</b><span>${esc(x.title)}</span><small>${md(x.date)}${x.time ? ' ' + x.time : ''}</small></button>`; };
 // 紙をめくる動き（flip.js が入れ替える。無くても、めくらずに切り替わる）。cal・day はめくっている途中かどうか
@@ -116,7 +123,7 @@ function monthCells(y, m) {
   let h = [...W].map((c, i) => `<span class="d${i}">${c}</span>`).join('');
   for (let d = 1; d <= N; d++) {
     const k = iso(new Date(y, m, d)), it = items.filter(x => x.date === k).sort(cmp);
-    h += `<button data-d="${k}" ${d === 1 ? `style="grid-column:${f + 1}"` : ''} class="${k === T() ? 'now ' : ''}${k === sel ? 'sel' : ''}" aria-label="${m + 1}月${d}日 ${it.length}件"><span class="num d${(f + d - 1) % 7}">${d}</span><span class="m">${it.slice(0, 3).map(x => `<i class="${x.kind === 'due' ? 'due' : 'event'} ${x.done ? 'done' : ''}" data-t="${esc(x.title)}"></i>`).join('')}</span></button>`;
+    h += `<button data-d="${k}" ${d === 1 ? `style="grid-column:${f + 1}"` : ''} class="${k === T() ? 'now ' : ''}${k === sel ? 'sel' : ''}" aria-label="${m + 1}月${d}日 ${it.length}件"><span class="num d${(f + d - 1) % 7}">${d}</span><span class="m">${dots(it)}</span></button>`;
   }
   return h;
 }
@@ -153,7 +160,7 @@ function fillView() {
   const line = (k, v) => v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : '';
   $('vt').textContent = x.title;
   $('vr').textContent = x.done ? '済み' : x.date ? (x.kind === 'due' ? '締切・' : '') + rest(left(x.date)) : '日付なし';
-  $('vl').innerHTML = line('日付', x.date && day(x.date).getFullYear() + '年 ' + md(x.date)) + line(x.kind === 'due' ? '何時まで' : '時刻', hm(x)) + (line('場所', x.place) || '<dt>場所</dt><dd><button type="button" id="vp">＋ 場所を入れる</button></dd>') + line('メモ', x.memo);
+  $('vl').innerHTML = line('日付', x.date && day(x.date).getFullYear() + '年 ' + md(x.date)) + line(x.kind === 'due' ? '何時まで' : '時刻', hm(x)) + (line('場所', x.place) || '<dt>場所</dt><dd><button type="button" id="vp">＋ 場所を入れる</button></dd>') + line('メモ', x.memo) + (x.kind === 'due' ? '' : `<dt>種類</dt><dd class="tag">${tag(x)}</dd>`);
   $('vd').textContent = x.done ? 'まだにする' : '終わった';
 }
 function openView(x) { vid = x.id; fillView(); $('und').close(); $('view').showModal(); $('vt').focus(); }
@@ -163,18 +170,23 @@ $('ve').onclick = () => { const x = find(vid); $('view').close(); if (x) openFor
 $('vd').onclick = () => { const x = find(vid), id = vid; $('view').close(); if (!x) return; const v = !x.done; setDone(id, v); toast(v ? '終わりました' : 'まだに戻しました', () => setDone(id, !v)); };
 
 /* ---------- 記録する ---------- */
-let ed = null, kind = 'due', touched = {};            // ed＝開いた時点の写し
+let ed = null, kind = 'due', cat = null, touched = {}; // cat＝自分で選んだ種類。null なら言葉から自動
+            // ed＝開いた時点の写し
 const title = () => ed ? $('txt').value.trim() : parse($('txt').value).title;
-const form = () => ({ time: $('ft').value || null, end: kind === 'event' ? $('fe').value || null : null, place: $('fp').value.trim() || null, memo: $('fm').value.trim() || null });
+const form = () => ({ time: $('ft').value || null, end: kind === 'event' ? $('fe').value || null : null, place: $('fp').value.trim() || null, memo: $('fm').value.trim() || null, cat: kind === 'event' ? cat : null });
 function slip() {
   const t = title(), d = $('fd').value, h = hm(form());
   $('slip').innerHTML = !$('txt').value.trim() ? 'ここに、読み取った日付と内容が出ます' : `<b>${esc(t || '（内容がまだありません）')}</b>${d ? md(d) + (h ? ' ' + h : '') + (kind === 'due' ? ' まで' : '') + '・' + rest(left(d)) + (form().place ? '<br>場所：' + esc(form().place) : '') : '日付が読み取れません。このまま「日付なし」でも残せます'}`;
+  const c = cat || guess(t, form().place);
+  $('ct').hidden = kind === 'due' || !$('txt').value.trim(); if ($('ct').hidden) $('cs').hidden = true;
+  $('ct').innerHTML = `<span class="tag"><u class="${c}"></u>${catName(c)}</span><small>${cat ? '選んだ種類' : '自動'}・${$('cs').hidden ? '変える' : '閉じる'}</small>`; $('ct').setAttribute('aria-expanded', !$('cs').hidden);
+  $('cs').innerHTML = ['univ', 'race', 'play', 'errand', 'other'].map(k => [k, catName(k)]).map(([k, n]) => `<button type="button" data-c="${k}" aria-pressed="${k === c}"><u class="${k}"></u>${n}</button>`).join('');
   $('kd').setAttribute('aria-pressed', kind === 'due'); $('ke').setAttribute('aria-pressed', kind === 'event');
   $('tl').textContent = kind === 'due' ? '何時まで（空でOK）' : '始まり（空でOK）'; $('fix').className = 'fix ' + kind;
 }
 function read() { if (!ed) { const p = parse($('txt').value); if (!touched.d) $('fd').value = p.date || ''; if (!touched.t) { $('ft').value = p.time || ''; $('fe').value = p.end || ''; } if (!touched.p) $('fp').value = p.place || ''; if (!touched.k) kind = p.kind; } slip(); }
 function openForm(x, d) {
-  ed = x ? { ...x } : null; touched = d ? { d: 1 } : {}; kind = x ? x.kind : 'due';
+  ed = x ? { ...x } : null; touched = d ? { d: 1 } : {}; kind = x ? x.kind : 'due'; cat = x && x.cat || null; $('cs').hidden = true;
   $('txt').value = x ? x.title : ''; $('fd').value = x ? x.date || '' : d || ''; $('ft').value = x && x.time || ''; $('fe').value = x && x.end || ''; $('fp').value = x && x.place || ''; $('fm').value = x && x.memo || ''; $('more').open = !!(x && (x.place || x.memo));
   $('dt').textContent = x ? '直す' : '記録する'; $('del').hidden = !x; $('back').hidden = !(x && x.done); $('save').textContent = x ? '直して保存' : '保存する'; $('ms').textContent = '';
   slip(); $('und').close(); $('dlg').showModal();
@@ -196,6 +208,7 @@ $('back').onclick = () => { $('dlg').close(); setDone(ed.id, false); };
 $('txt').oninput = read; $('fd').oninput = () => { touched.d = 1; slip(); }; $('ft').oninput = $('fe').oninput = () => { touched.t = 1; slip(); };
 $('fp').oninput = () => { touched.p = 1; slip(); };
 $('kd').onclick = () => { touched.k = 1; kind = 'due'; slip(); }; $('ke').onclick = () => { touched.k = 1; kind = 'event'; slip(); };
+$('ct').onclick = () => { $('cs').hidden = !$('cs').hidden; slip(); if (!$('cs').hidden) $('cs').scrollIntoView({ block: 'center' }); }; $('cs').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { cat = b.dataset.c; $('cs').hidden = true; slip(); $('ct').focus(); } };
 $('no').onclick = () => $('dlg').close(); $('dlg').onclose = stopMic;
 
 /* ---------- 話す ---------- */
